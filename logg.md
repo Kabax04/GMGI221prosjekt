@@ -8,3 +8,4 @@
 
 - Forbedret planen mer detaljert, lagde gitignore og satte opp miljøet.
 - Kopierte over data jeg trengte fra forelesningsdataene.
+- Lastet ned rutenett for Oslo fra 2026 og 2016 fra Geonorge.
