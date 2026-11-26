@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Miljø (conda/venv)
+.venv/
+venv/
+env/
+.env
+
+# osmnx-cache (lastes ned på nytt ved behov)
+cache/
+
+# QGIS/GDAL-hjelpefiler
+*.aux.xml
+*.qgz~
+*.gpkg-shm
+*.gpkg-wal
+*.gpkg-journal
+
+# Leveranse
+*.zip
+
+# Editorer
+.vscode/
+.idea/
+
+# Operativsystem
+.DS_Store
+Thumbs.db
+desktop.ini

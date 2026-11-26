@@ -1,0 +1,9 @@
+# Arbeidslogg
+
+## 19 Nov
+
+- Valgte oppgave, lagde en enkel plan og oversikt, filstruktur, GH repo.
+
+## 26 Nov
+
+- Forbedret planen mer detaljert, lagde gitignore og satte opp miljøet.
