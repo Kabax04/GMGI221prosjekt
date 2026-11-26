@@ -1,1 +1,0 @@
-rutenettene 2016 og 2026 lastet ned fra geonorge 26 november 2026
