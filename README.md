@@ -8,8 +8,6 @@
 
 Tema: Urbane indikatorer: grønt, gatenett og befolkningstetthet i Grünerløkka og Nordstrand.
 
-Mål: A–E nær fullt (17–20 / 26–30), F 3–6. Totalt ca. 105–115 av 120.
-
 ### Forskningsspørsmål
 1. Hvor mye grøntareal har bydelene, og hvor stor andel av innbyggerne bor innen 300 m fra en park, målt både i luftlinje og langs gatenettet?
 2. Hvordan skiller gatenettverket seg mellom en tett indre bydel og en villapreget ytre bydel?

@@ -7,3 +7,4 @@
 ## 26 Nov
 
 - Forbedret planen mer detaljert, lagde gitignore og satte opp miljøet.
+- Kopierte over data jeg trengte fra forelesningsdataene.
