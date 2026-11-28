@@ -49,7 +49,18 @@ Tema: Urbane indikatorer: grønt, gatenett og befolkningstetthet i Grünerløkka
 - [x] 1.4 Analyseområde med 500 m buffer
 - [x] 1.5 Grøntareal fra OSM
 - [x] 1.6 Gatenett fra OSM
-- [ ] 1.7 Samlet kontroll og rydding
+- [x] 1.7 Samlet kontroll og oversikt (alle lag leses inn igjen fra fil og kontrolleres)
+
+Notatboken er testet fra tom `data/mellomresultater/` og lager alle lagene på nytt uten feil.
+
+### Kjøre koden (utkast)
+1. Lag miljøet fra kursets miljøfil og aktiver det:
+   `conda env create -f environment.yml` og `conda activate gmgi221`
+2. Start Jupyter/VS Code fra det aktiverte miljøet (ellers kan kjernen krasje på Windows).
+3. Kjør `01_datainnsamling.ipynb` fra start til slutt. Den leser rådata fra `data/` og lagrer rensede lag i `data/mellomresultater/`. OSM-data leses fra `data/osm/`. Sett `OPPDATER_DATA = True` for å laste dem ned på nytt.
+4. Kjør `02_analyse.ipynb` *(kommer)*.
+
+Bydeler, buffer, tagger og filstier endres i oppsettcellen øverst i notatboken.
 
 ### Indikatorer og metoder (kriterium B)
 1. **Grøntareal og tilgang til grønt**

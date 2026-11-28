@@ -62,3 +62,11 @@
     - Gangnettet har hver gate i begge retninger (dobbel lengde). Gjør grafen urettet før lengder summeres: 546 km i Grünerløkka, 733 km i Nordstrand (med buffer).
     - Grünerløkka har mange fortau tegnet som egne footway, Nordstrand mange service-veier (innkjørsler). Må velge veityper når kryss og gatelengde regnes ut.
     - Overpass-serveren var overbelastet (502) en stund. Løste seg ved å prøve igjen.
+
+    ### Samlet kontroll (1.7)
+    - Funksjon som leser alle lag i alle GeoPackage-filene i mellomresultater og lager én kontrolltabell. Alle 13 lag er i EPSG:25833, har innhold og ingen ugyldige eller tomme geometrier.
+    - Oversiktskart med befolkning, grønt og gangnett per bydel.
+    - Kartet viste smale striper «land» ute i fjorden ved Nordstrand: N50-arealdekket slutter litt innenfor bydelsgrensen. Ny funksjon fjerner biter smalere enn ca. 1 m (areal/omkrets). 117 biter, 526 m² totalt.
+    - Testet at notatboken lager alle mellomresultater på nytt fra tom mappe.
+    - Oppsummeringstabell over lagene og tre valg som må tas i analysen (grenseruter, hva er «park», hvilke veityper).
+    - Punkt 1 i arbeidsplanen er ferdig.

@@ -119,6 +119,9 @@ def fjern_vann(omraader, arealdekke, vannklasser, klassekolonne="objtype"):
     listen over klassene som regnes som vann. Vannflatene slås sammen med
     dissolve() og trekkes fra med overlay(how="difference").
 
+    Der grensene i de to datasettene ikke er helt like, blir det igjen smale
+    striper "land" ute i sjøen. De fjernes med fjern_smale_biter().
+
     Returnerer en GeoDataFrame med samme rader og kolonner som `omraader`,
     men der geometrien bare er land.
     """
@@ -131,9 +134,32 @@ def fjern_vann(omraader, arealdekke, vannklasser, klassekolonne="objtype"):
 
     vann = arealdekke[arealdekke[klassekolonne].isin(vannklasser)][["geometry"]].dissolve()
     land = omraader.overlay(vann, how="difference")
+    land = fjern_smale_biter(land)
 
     assert len(land) == len(omraader), "Noen områder forsvant (var de bare vann?)"
     return land
+
+
+def fjern_smale_biter(polygoner, min_bredde_m=1):
+    """Fjerner smale biter (striper) fra polygonene.
+
+    Hvert polygon deles opp i enkeltdeler med explode(). For hver del regnes
+    areal / omkrets ut. For en smal stripe med bredde b er dette omtrent b/2,
+    så deler der areal / omkrets < min_bredde_m / 2 fjernes. Små, men runde
+    deler (f.eks. holmer) beholdes. Delene slås så sammen igjen til én rad
+    per opprinnelig polygon med dissolve().
+
+    Skriver ut hvor mange biter og hvor mye areal som ble fjernet, og
+    returnerer en GeoDataFrame med samme rader som før.
+    """
+    deler = polygoner.explode(index_parts=False)
+    smal = deler.area / deler.length < min_bredde_m / 2
+
+    print(f"Fjernet {smal.sum()} smale biter (smalere enn ca. {min_bredde_m} m), "
+          f"til sammen {deler[smal].area.sum():.0f} m²")
+
+    rensede = deler[~smal].dissolve(level=0)
+    return rensede[polygoner.columns].reset_index(drop=True)
 
 
 def lag_buffer_per_bydel(bydeler, buffer_m, navnekolonne="bydel"):
@@ -453,6 +479,26 @@ def sjekk_lag(gdf, navn, id_kolonne=None, forventet_crs=None):
         rapport["dupliserte ID-er"] = gdf[id_kolonne].duplicated().sum()
 
     return rapport
+
+
+def kontroller_geopackager(mappe, forventet_crs="EPSG:25833"):
+    """Leser alle lag i alle GeoPackage-filer i `mappe` og lager én kvalitetsrapport.
+
+    Brukes til slutt i datainnsamlingen for å sjekke at det som faktisk ble
+    lagret, kan leses inn igjen og er i orden. Returnerer en pandas.DataFrame
+    med én rad per lag (se sjekk_lag()).
+    """
+    assert mappe.exists(), f"Finner ikke mappen {mappe}"
+
+    rapporter = []
+    for fil in sorted(mappe.glob("*.gpkg")):
+        for lag in geopandas.list_layers(fil)["name"]:
+            gdf = geopandas.read_file(fil, layer=lag)
+            rapport = sjekk_lag(gdf, lag, forventet_crs=forventet_crs)
+            rapport["fil"] = fil.name
+            rapporter.append(rapport)
+
+    return pandas.DataFrame(rapporter)
 
 
 def sjekk_ruteid_mot_geometri(rutenett, id_kolonne="ssbid250m"):
