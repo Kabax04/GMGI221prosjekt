@@ -14,12 +14,19 @@ Tema: Urbane indikatorer: grønt, gatenett og befolkningstetthet i Grünerløkka
 3. Har tett befolkede områder dårligere tilgang til grønt enn spredt befolkede? (Besvares per 250 m-rute, ikke per bydel. To bydeler gir ingen sammenheng.)
 
 ### Datasett / kilder
-- Bydelsgrenser og befolkning 2024 (fra kurset).
-- SSB befolkning på 250 m-rutenett 2026 og 2016 fra SSB/Geonorge. **Sjekk tidlig at det finnes.**
-  - Reserve: befolkning per bydel over tid fra Oslo kommunes statistikkbank.
-- OSM grøntareal (`leisure=park/garden/playground`, `landuse=grass/forest/recreation_ground`, `natural=wood`). Taggene er en parameter.
-- OSM gatenett via osmnx 1.9 (`network_type="walk"`).
-- Dokumenter for hver kilde: hvor den kommer fra, lisens, nedlastingsdato og CRS.
+
+| Datasett | Kilde | Fil i `data/` | Format, CRS | Lisens | Hentet |
+|---|---|---|---|---|---|
+| Befolkning på 250 m-rutenett 2016 | SSB via Geonorge | `befolkning_250m_oslo_2016/` | FileGDB, EPSG:25833 | NLOD | 26.11.2026 |
+| Befolkning på 250 m-rutenett 2026 | SSB via Geonorge | `befolkning_250m_oslo_2026/` | GeoPackage, EPSG:25833 | NLOD | 26.11.2026 |
+| Bydelsgrenser med befolkning 2024 | Kursets forelesningsdata (Oslo kommune) | `oslo_bydeler/` | GeoJSON, EPSG:4326 | – | 26.11.2026 |
+| N50 Kartdata, arealdekke (for vann/land) | Kartverket via Geonorge | `n50_kartdata_oslo/` | FileGDB, EPSG:25833 | CC BY 4.0 | 28.11.2026 |
+| Grøntareal (`leisure=park/garden/playground`, `landuse=grass/forest/recreation_ground`, `natural=wood`) | OpenStreetMap via osmnx | `osm/gronnareal_raa.gpkg` | GeoPackage, EPSG:4326 | ODbL | 28.11.2026 |
+| Gatenett (`network_type="walk"`) | OpenStreetMap via osmnx 1.9 | *(kommer)* | | ODbL | |
+
+- Taggene for grøntareal er en parameter (`GRONT_TAGS`).
+- OSM-data lastes bare ned når `OPPDATER_DATA = True`. Ellers leses de lagrede rådataene, slik at resultatene kan gjentas.
+- Reserve for befolkning over tid (ikke brukt): Oslo kommunes statistikkbank.
 
 ### Datakvalitet og behandling (kriterium A)
 - Alt projiseres til EPSG:25833 før areal og avstand. Sjekk CRS på alle lag med en egen funksjon.
@@ -29,6 +36,17 @@ Tema: Urbane indikatorer: grønt, gatenett og befolkningstetthet i Grünerløkka
 - Rutenettruter som krysser bydelsgrensen: fordel befolkning etter arealandel (eller bruk sentroiden, og forklar valget).
 - Mellomresultater lagres som GeoPackage i `data/mellomresultater/`. Koden leser fra fil hvis den finnes, og laster bare ned på nytt hvis den ikke gjør det (`OPPDATER_DATA = False`).
 - Kort tabell i notatboken: antall objekter før og etter rensing per lag.
+- Bydelspolygonene inkluderer sjø (Nordstrand 38 % vann). Vann trekkes fra med N50 Arealdekke, og **landarealet** brukes i alt som regnes per km².
+- OSM-objekter klippes til analyseområdet, fordi osmnx returnerer hele objekter som berører området.
+
+### Status datainnsamling (`01_datainnsamling.ipynb`)
+- [x] 1.1 Befolkning på rutenett 2016 og 2026
+- [x] 1.2 Bydelsgrenser
+- [x] 1.3 Vann og landareal (N50)
+- [x] 1.4 Analyseområde med 500 m buffer
+- [x] 1.5 Grøntareal fra OSM
+- [ ] 1.6 Gatenett fra OSM
+- [ ] 1.7 Samlet kontroll og rydding
 
 ### Indikatorer og metoder (kriterium B)
 1. **Grøntareal og tilgang til grønt**
@@ -51,7 +69,7 @@ Tema: Urbane indikatorer: grønt, gatenett og befolkningstetthet i Grünerløkka
 
 ### Kodekvalitet og gjentakbarhet (kriterium D)
 - `funksjoner.py`: alle funksjoner med docstrings (parametere, returverdi, eksempel). Ingen logikk kopieres mellom celler.
-- Øverst i `analyse.ipynb`: én parametercelle (`BYDELER`, `BUFFER_M`, `AAR`, `GRONT_TAGS`, `CRS`). Ingen hardkodede navn lenger ned.
+- Øverst i hver notatbok (`01_datainnsamling.ipynb`, `02_analyse.ipynb`): én parametercelle (`BYDELER`, `BUFFER_M`, `GRONT_TAGS`, `VANNKLASSER`, `CRS` osv.). Ingen hardkodede navn lenger ned.
 - Alle beregninger går i løkke over `BYDELER` og samles i én tabell med en rad per bydel.
 - Test: bytt `BYDELER` til to andre bydeler og kjør på nytt uten andre endringer.
 - PEP8: konsekvent navngivning, linjelengde, imports øverst. Gå gjennom til slutt.

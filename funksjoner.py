@@ -3,7 +3,10 @@
 Funksjonene importeres i notatbøkene med `import funksjoner`.
 """
 
+import datetime
+
 import geopandas
+import osmnx
 import pandas
 
 
@@ -107,6 +110,31 @@ def velg_bydeler(bydeler, navn, navnekolonne="bydel"):
     return bydeler[bydeler[navnekolonne].isin(navn)].copy()
 
 
+def fjern_vann(omraader, arealdekke, vannklasser, klassekolonne="objtype"):
+    """Trekker vannflater (sjø, innsjøer, elver) fra polygonene i `omraader`.
+
+    Vannflatene hentes fra et arealdekkelag (f.eks. N50 Arealdekke), der
+    `klassekolonne` sier hva slags areal hver flate er, og `vannklasser` er
+    listen over klassene som regnes som vann. Vannflatene slås sammen med
+    dissolve() og trekkes fra med overlay(how="difference").
+
+    Returnerer en GeoDataFrame med samme rader og kolonner som `omraader`,
+    men der geometrien bare er land.
+    """
+    assert omraader.crs == arealdekke.crs, "Områdene og arealdekket må ha samme koordinatsystem"
+    assert klassekolonne in arealdekke.columns, f"Kolonnen {klassekolonne} mangler i arealdekket"
+
+    finnes = list(arealdekke[klassekolonne].unique())
+    for klasse in vannklasser:
+        assert klasse in finnes, f"Vannklassen {klasse!r} finnes ikke. Gyldige klasser: {finnes}"
+
+    vann = arealdekke[arealdekke[klassekolonne].isin(vannklasser)][["geometry"]].dissolve()
+    land = omraader.overlay(vann, how="difference")
+
+    assert len(land) == len(omraader), "Noen områder forsvant (var de bare vann?)"
+    return land
+
+
 def lag_buffer_per_bydel(bydeler, buffer_m, navnekolonne="bydel"):
     """Lager en buffer på `buffer_m` meter rundt hver bydel.
 
@@ -145,6 +173,105 @@ def til_wgs84_polygon(gdf):
     Returnerer et shapely-polygon (eller multipolygon).
     """
     return gdf.to_crs("EPSG:4326").union_all()
+
+
+# ---------------------------------------------------------------------------
+# OpenStreetMap
+# ---------------------------------------------------------------------------
+
+def hent_osm_objekter(omraade, tags, fil, oppdater=False):
+    """Henter objekter fra OpenStreetMap innenfor et område, med mellomlagring.
+
+    Finnes `fil` fra før og `oppdater` er False, leses dataene fra fila i
+    stedet for å lastes ned på nytt. Det gjør notatboken rask, og sikrer at
+    resultatene kan gjentas selv om OSM endrer seg.
+
+    Ved nedlasting brukes osmnx.features_from_polygon() med `tags` (en ordbok
+    som i OSM-forelesningen, f.eks. {"leisure": ["park", "garden"]}). Bare
+    kolonnene element_type, osmid, name, access, tag-nøklene og geometry
+    beholdes, og datoen for nedlastingen lagres i kolonnen "nedlastet".
+
+    Returnerer en GeoDataFrame i EPSG:4326, slik dataene kommer fra OSM
+    (ikke klippet eller renset).
+    """
+    if fil.exists() and not oppdater:
+        print(f"Leser OSM-data fra {fil.name} (sett oppdater=True for å laste ned på nytt)")
+        return geopandas.read_file(fil)
+
+    print("Laster ned fra OpenStreetMap ...")
+    objekter = osmnx.features_from_polygon(til_wgs84_polygon(omraade), tags=tags)
+    objekter = objekter.reset_index()
+
+    kolonner = ["element_type", "osmid", "name", "access"] + list(tags)
+    kolonner = [kolonne for kolonne in kolonner if kolonne in objekter.columns]
+    objekter = objekter[kolonner + ["geometry"]].copy()
+    objekter["nedlastet"] = datetime.date.today().isoformat()
+
+    fil.parent.mkdir(parents=True, exist_ok=True)
+    objekter.to_file(fil, driver="GPKG")
+    return objekter
+
+
+def lag_kategori(objekter, tags):
+    """Lager en kolonne "kategori" på formen "nøkkel=verdi", f.eks. "leisure=park".
+
+    Har et objekt flere av taggene, brukes den første nøkkelen i `tags`.
+    Returnerer en pandas.Series.
+    """
+    kategori = pandas.Series(None, index=objekter.index, dtype="object")
+    for nokkel in tags:
+        if nokkel in objekter.columns:
+            kategori = kategori.fillna(nokkel + "=" + objekter[nokkel])
+    return kategori
+
+
+def rens_osm_flater(objekter, omraade, tags, crs="EPSG:25833"):
+    """Renser OSM-objekter til flater (polygoner) innenfor et område.
+
+    Stegene er:
+    1. beholder bare Polygon og MultiPolygon (punkter og linjer har ikke areal),
+    2. reprojiserer til `crs`,
+    3. reparerer ugyldige geometrier med make_valid(),
+    4. klipper til `omraade` med overlay, fordi osmnx returnerer hele objekter
+       som berører området, også de delene som ligger langt utenfor,
+    5. legger til kolonnene "kategori" og "areal_m2".
+
+    Returnerer en tuple (flater, logg), der logg er en tabell med antall
+    objekter og areal etter hvert steg.
+    """
+    logg = []
+
+    def logg_steg(steg, gdf):
+        """Legger til antall objekter og samlet areal (gdf må være i meter)."""
+        logg.append({"steg": steg, "antall": len(gdf), "areal_km2": gdf.area.sum() / 1_000_000})
+
+    logg_steg("rådata fra OSM", objekter.to_crs(crs))
+
+    flater = objekter[objekter.geom_type.isin(["Polygon", "MultiPolygon"])].copy()
+    logg_steg("bare flater (uten punkter/linjer)", flater.to_crs(crs))
+
+    flater = flater.to_crs(crs)
+    antall_ugyldige = (~flater.is_valid).sum()
+    flater["geometry"] = flater.make_valid()
+    logg_steg(f"reparert ({antall_ugyldige} ugyldige)", flater)
+
+    assert flater.crs == omraade.crs, "OSM-data og område må ha samme koordinatsystem"
+    flater = flater.overlay(omraade[["geometry"]], how="intersection")
+    logg_steg("klippet til analyseområdet", flater)
+
+    flater["kategori"] = lag_kategori(flater, tags)
+    flater["areal_m2"] = flater.area
+
+    return flater, pandas.DataFrame(logg)
+
+
+def overlapp_areal(flater):
+    """Regner ut hvor mye areal som telles mer enn én gang fordi flater overlapper.
+
+    Sammenligner summen av arealene med arealet etter at alle flatene er slått
+    sammen (union_all). Returnerer overlappet i m².
+    """
+    return flater.area.sum() - flater.union_all().area
 
 
 def befolkning_per_bydel(rutenett, bydeler, befolkningskolonne="poptot",

@@ -31,4 +31,26 @@
 
 ## 28 Nov
 
-- 
+- Lagde plan for å fullføre punkt 1 (datainnsamling).
+
+    ### Bydelsgrenser (1.2)
+    - Funksjoner for å lese bydeler (strip av navn, reprojisering fra 4326 til 25833), velge bydeler med eksakt navn og summere befolkning per bydel fra rutenettet.
+    - Rutenettet 2026 avviker under 4 % fra bydelsfilen 2024 for de 15 bydelene.
+    - Sentrum og Marka har 0 i bydelsfilen, men folk bor der ifølge rutenettet. Bruker rutenettet som befolkningskilde.
+    - 21 % av rutene krysser en bydelsgrense. Må håndteres i analysen.
+
+    ### Analyseområde (1.4)
+    - 500 m buffer rundt hver bydel, slått sammen til ett analyseområde for OSM-nedlasting.
+    - Bufferne overlapper ikke. Grünerløkka blir mer enn dobbelt så stor med buffer.
+
+    ### Grøntareal fra OSM (1.5)
+    - Henter med osmnx.features_from_polygon og tagger. Rådata lagres i data/osm/ med nedlastingsdato, og leses derfra med mindre OPPDATER_DATA = True.
+    - osmnx gir hele objekter som berører området (f.eks. Svartskog, 16 km²). Klipper til analyseområdet: fra 27,7 til 8,8 km².
+    - Fjernet 161 punkter. Overlapp mellom flater 1,7 %, lagrer også sammenslått versjon.
+    - Private hager er stort sett ikke i OSM. Viktig for refleksjonen (villaområder i Nordstrand).
+
+    ### Vann og landareal (1.3)
+    - Grøntkartet viste at Nordstrand-polygonet går ut i fjorden.
+    - Lastet ned N50 Kartdata for Oslo fra Geonorge (FileGDB, CC BY 4.0). Bruker laget N50_Arealdekke_omrade.
+    - Trekker fra Havflate, Innsjø, InnsjøRegulert og Elv. Nordstrand er 38 % vann, Grünerløkka under 1 %.
+    - Landarealet lagres og skal brukes i alt som regnes per km².
