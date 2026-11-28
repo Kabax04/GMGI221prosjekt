@@ -64,6 +64,70 @@ def les_rutenett(sti, crs="EPSG:25833"):
     return data
 
 
+def les_bydeler(sti, crs="EPSG:25833", navnekolonne="bydel"):
+    """Leser bydelsgrenser og gjør dem klare for analyse.
+
+    Funksjonen
+    - fjerner skjulte mellomrom før og etter kolonnenavn og bydelsnavn,
+    - reprojiserer til `crs` hvis dataene har et annet koordinatsystem.
+
+    Returnerer en GeoDataFrame.
+    """
+    assert sti.exists(), f"Finner ikke filen {sti}"
+
+    bydeler = geopandas.read_file(sti)
+    assert bydeler.crs is not None, f"{sti.name} har ikke noe koordinatsystem"
+
+    bydeler.columns = bydeler.columns.str.strip()
+    assert navnekolonne in bydeler.columns, f"Kolonnen {navnekolonne} mangler i {sti.name}"
+    bydeler[navnekolonne] = bydeler[navnekolonne].str.strip()
+
+    if bydeler.crs != crs:
+        bydeler = bydeler.to_crs(crs)
+
+    return bydeler
+
+
+def velg_bydeler(bydeler, navn, navnekolonne="bydel"):
+    """Velger ut bydelene i listen `navn`.
+
+    Navnene må stemme nøyaktig (store/små bokstaver og ü, ø osv.). Det
+    brukes eksakt sammenligning med isin(), slik at f.eks. "Nordstrand"
+    ikke også gir "Søndre Nordstrand". Stopper med en feilmelding som viser
+    gyldige navn hvis et navn ikke finnes.
+
+    Returnerer en GeoDataFrame med de valgte bydelene.
+    """
+    assert type(navn) == list, "navn må være en liste med bydelsnavn"
+
+    gyldige = list(bydeler[navnekolonne])
+    for bydel in navn:
+        assert bydel in gyldige, f"Fant ikke bydelen {bydel!r}. Gyldige navn: {gyldige}"
+
+    return bydeler[bydeler[navnekolonne].isin(navn)].copy()
+
+
+def befolkning_per_bydel(rutenett, bydeler, befolkningskolonne="poptot",
+                         navnekolonne="bydel"):
+    """Summerer befolkningen i rutenettet per bydel.
+
+    Hver rute legges i den bydelen der midtpunktet (sentroiden) ligger,
+    med en romlig kobling (sjoin). Ruter som krysser en bydelsgrense
+    havner dermed i bare én bydel.
+
+    Returnerer en pandas.Series med bydelsnavn som indeks.
+    """
+    assert rutenett.crs == bydeler.crs, "Rutenett og bydeler må ha samme koordinatsystem"
+
+    midtpunkter = rutenett[[befolkningskolonne, "geometry"]].copy()
+    midtpunkter.geometry = midtpunkter.centroid
+
+    koblet = midtpunkter.sjoin(bydeler[[navnekolonne, "geometry"]], how="left",
+                               predicate="within")
+
+    return koblet.groupby(navnekolonne)[befolkningskolonne].sum()
+
+
 def slaa_sammen_rutenett(rutenett, id_kolonne="ssbid250m"):
     """Slår sammen rutenett fra flere år til én tabell med én rad per rute.
 

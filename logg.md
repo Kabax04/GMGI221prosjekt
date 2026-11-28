@@ -28,3 +28,7 @@
     - Notebooken er lett å endre om man vil bruke andre rutenett, som andre årstall.
 
 - Rutenettene for 2016 og 2026 er nå renset og lagret i mellomresultater. De er klare til å brukes i analysen.
+
+## 28 Nov
+
+- 

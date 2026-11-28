@@ -15,7 +15,7 @@ Tema: Urbane indikatorer: grønt, gatenett og befolkningstetthet i Grünerløkka
 
 ### Datasett / kilder
 - Bydelsgrenser og befolkning 2024 (fra kurset).
-- SSB befolkning på 250 m-rutenett 2023 (fra kurset) + ett eldre år (f.eks. 2015) fra SSB/Geonorge. **Sjekk tidlig at det finnes.**
+- SSB befolkning på 250 m-rutenett 2026 og 2016 fra SSB/Geonorge. **Sjekk tidlig at det finnes.**
   - Reserve: befolkning per bydel over tid fra Oslo kommunes statistikkbank.
 - OSM grøntareal (`leisure=park/garden/playground`, `landuse=grass/forest/recreation_ground`, `natural=wood`). Taggene er en parameter.
 - OSM gatenett via osmnx 1.9 (`network_type="walk"`).
