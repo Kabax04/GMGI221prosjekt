@@ -107,6 +107,46 @@ def velg_bydeler(bydeler, navn, navnekolonne="bydel"):
     return bydeler[bydeler[navnekolonne].isin(navn)].copy()
 
 
+def lag_buffer_per_bydel(bydeler, buffer_m, navnekolonne="bydel"):
+    """Lager en buffer på `buffer_m` meter rundt hver bydel.
+
+    Bufferen trengs fordi folk som bor nær bydelsgrensen også bruker parker
+    og gater like utenfor bydelen. Uten den ville tilgangen til grønt blitt
+    undervurdert langs kanten.
+
+    Returnerer en GeoDataFrame med én rad per bydel (navnekolonne og
+    bufret geometri).
+    """
+    assert bydeler.crs.is_projected, "Bydelene må være i et projisert CRS (meter) før buffer"
+    assert buffer_m >= 0, "Bufferavstanden kan ikke være negativ"
+
+    buffere = bydeler[[navnekolonne, "geometry"]].copy()
+    buffere["geometry"] = buffere.buffer(buffer_m)
+    buffere["buffer_m"] = buffer_m
+
+    return buffere
+
+
+def lag_analyseomraade(buffere):
+    """Slår sammen bufferne til ett samlet analyseområde.
+
+    Analyseområdet brukes til å hente data fra OpenStreetMap én gang for
+    alle bydelene. Returnerer en GeoDataFrame med én rad.
+    """
+    analyseomraade = buffere[["geometry"]].dissolve()
+    analyseomraade["areal_km2"] = analyseomraade.area / 1_000_000
+
+    return analyseomraade
+
+
+def til_wgs84_polygon(gdf):
+    """Gjør et lag om til ett polygon i WGS84 (EPSG:4326), som osmnx krever.
+
+    Returnerer et shapely-polygon (eller multipolygon).
+    """
+    return gdf.to_crs("EPSG:4326").union_all()
+
+
 def befolkning_per_bydel(rutenett, bydeler, befolkningskolonne="poptot",
                          navnekolonne="bydel"):
     """Summerer befolkningen i rutenettet per bydel.
