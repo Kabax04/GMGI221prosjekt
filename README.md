@@ -22,7 +22,7 @@ Tema: Urbane indikatorer: grønt, gatenett og befolkningstetthet i Grünerløkka
 | Bydelsgrenser med befolkning 2024 | Kursets forelesningsdata (Oslo kommune) | `oslo_bydeler/` | GeoJSON, EPSG:4326 | – | 26.11.2026 |
 | N50 Kartdata, arealdekke (for vann/land) | Kartverket via Geonorge | `n50_kartdata_oslo/` | FileGDB, EPSG:25833 | CC BY 4.0 | 28.11.2026 |
 | Grøntareal (`leisure=park/garden/playground`, `landuse=grass/forest/recreation_ground`, `natural=wood`) | OpenStreetMap via osmnx | `osm/gronnareal_raa.gpkg` | GeoPackage, EPSG:4326 | ODbL | 28.11.2026 |
-| Gatenett (`network_type="walk"`) | OpenStreetMap via osmnx 1.9 | *(kommer)* | | ODbL | |
+| Gatenett (`network_type="walk"`), én graf per bydel med buffer | OpenStreetMap via osmnx 1.9 | `osm/gatenett_walk_<bydel>.graphml` | GraphML, EPSG:4326 | ODbL | 28.11.2026 |
 
 - Taggene for grøntareal er en parameter (`GRONT_TAGS`).
 - OSM-data lastes bare ned når `OPPDATER_DATA = True`. Ellers leses de lagrede rådataene, slik at resultatene kan gjentas.
@@ -38,6 +38,9 @@ Tema: Urbane indikatorer: grønt, gatenett og befolkningstetthet i Grünerløkka
 - Kort tabell i notatboken: antall objekter før og etter rensing per lag.
 - Bydelspolygonene inkluderer sjø (Nordstrand 38 % vann). Vann trekkes fra med N50 Arealdekke, og **landarealet** brukes i alt som regnes per km².
 - OSM-objekter klippes til analyseområdet, fordi osmnx returnerer hele objekter som berører området.
+- Gatenettet hentes per bydel: `graph_from_polygon()` beholder bare den største sammenhengende delen, så med to adskilte områder forsvant Grünerløkka.
+- Gatenettet projiseres eksplisitt til EPSG:25833 (`project_graph()` velger ellers UTM 32) og gjøres urettet før lengder summeres (ellers dobbel lengde).
+- Fortau som egne `footway` (Grünerløkka) og mange `service`-veier (Nordstrand) påvirker kryss og gatelengde. Må velge veityper i analysen.
 
 ### Status datainnsamling (`01_datainnsamling.ipynb`)
 - [x] 1.1 Befolkning på rutenett 2016 og 2026
@@ -45,7 +48,7 @@ Tema: Urbane indikatorer: grønt, gatenett og befolkningstetthet i Grünerløkka
 - [x] 1.3 Vann og landareal (N50)
 - [x] 1.4 Analyseområde med 500 m buffer
 - [x] 1.5 Grøntareal fra OSM
-- [ ] 1.6 Gatenett fra OSM
+- [x] 1.6 Gatenett fra OSM
 - [ ] 1.7 Samlet kontroll og rydding
 
 ### Indikatorer og metoder (kriterium B)

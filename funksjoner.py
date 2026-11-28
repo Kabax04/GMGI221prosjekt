@@ -6,6 +6,7 @@ Funksjonene importeres i notatbøkene med `import funksjoner`.
 import datetime
 
 import geopandas
+import networkx
 import osmnx
 import pandas
 
@@ -272,6 +273,94 @@ def overlapp_areal(flater):
     sammen (union_all). Returnerer overlappet i m².
     """
     return flater.area.sum() - flater.union_all().area
+
+
+def lag_filnavn(tekst):
+    """Gjør en tekst (f.eks. et bydelsnavn) om til et trygt filnavn.
+
+    Eksempel: "Grünerløkka" blir "grunerlokka", "Søndre Nordstrand" blir
+    "sondre_nordstrand".
+    """
+    erstatninger = {" ": "_", ".": "", "æ": "ae", "ø": "o", "å": "aa", "ü": "u"}
+    filnavn = tekst.lower()
+    for gammel, ny in erstatninger.items():
+        filnavn = filnavn.replace(gammel, ny)
+    return filnavn
+
+
+def hent_gatenett(omraade, fil, network_type="walk", oppdater=False):
+    """Henter gatenettet fra OpenStreetMap som en graf, med mellomlagring.
+
+    Finnes `fil` (GraphML) fra før og `oppdater` er False, leses grafen fra
+    fila med osmnx.load_graphml(). Ellers lastes den ned med
+    osmnx.graph_from_polygon(), som i nettverksforelesningen, og lagres med
+    osmnx.save_graphml(). Nedlastingsdatoen lagres i grafen ("nedlastet").
+
+    NB: graph_from_polygon() beholder bare den største sammenhengende delen
+    av nettverket. `omraade` bør derfor være ett sammenhengende område (f.eks.
+    én bydel med buffer), ikke flere områder som ligger langt fra hverandre.
+
+    Returnerer en ikke-projisert graf (EPSG:4326), slik den kommer fra OSM.
+    """
+    if fil.exists() and not oppdater:
+        print(f"Leser gatenett fra {fil.name} (sett oppdater=True for å laste ned på nytt)")
+        return osmnx.load_graphml(fil)
+
+    print("Laster ned gatenett fra OpenStreetMap (kan ta noen minutter) ...")
+    graf = osmnx.graph_from_polygon(til_wgs84_polygon(omraade), network_type=network_type)
+    graf.graph["nedlastet"] = datetime.date.today().isoformat()
+
+    fil.parent.mkdir(parents=True, exist_ok=True)
+    osmnx.save_graphml(graf, filepath=fil)
+    return graf
+
+
+def sjekk_gatenett(graf):
+    """Lager en kort kvalitetsrapport for en gatenett-graf.
+
+    Rapporterer antall noder og kanter, antall sammenhengende deler
+    (komponenter), selvløkker (kanter som starter og slutter i samme node),
+    kanter uten lengde, og samlet lengde både med og uten retning. I et
+    gangnett finnes hver gate i begge retninger, så lengden med retning er
+    omtrent dobbelt så stor som den faktiske gatelengden.
+
+    Returnerer en ordbok.
+    """
+    lengder = [data.get("length") for _, _, data in graf.edges(data=True)]
+    urettet = osmnx.convert.to_undirected(graf)
+
+    return {
+        "noder": graf.number_of_nodes(),
+        "kanter": graf.number_of_edges(),
+        "sammenhengende deler": networkx.number_weakly_connected_components(graf),
+        "selvløkker": networkx.number_of_selfloops(graf),
+        "kanter uten lengde": sum(lengde is None for lengde in lengder),
+        "lengde med retning (km)": sum(lengder) / 1000,
+        "lengde uten retning (km)": urettet.size(weight="length") / 1000,
+    }
+
+
+def gatenett_til_gdfs(graf, crs="EPSG:25833"):
+    """Projiserer gatenettet og gjør det om til GeoDataFrames for noder og kanter.
+
+    osmnx.project_graph() velger ellers en UTM-sone selv (sone 32 for Oslo),
+    så koordinatsystemet angis eksplisitt. Grafen gjøres urettet først, slik
+    at hver gate bare finnes én gang blant kantene. Kolonner med lister
+    (f.eks. highway = ["steps", "footway"]) gjøres om til tekst, som i
+    nettverksforelesningen, slik at de kan lagres til fil.
+
+    Returnerer en tuple (noder, kanter).
+    """
+    projisert = osmnx.project_graph(graf, to_crs=crs)
+    urettet = osmnx.convert.to_undirected(projisert)
+    noder, kanter = osmnx.graph_to_gdfs(urettet)
+
+    for gdf in [noder, kanter]:
+        for kolonne in gdf.columns:
+            if gdf[kolonne].apply(lambda verdi: isinstance(verdi, list)).any():
+                gdf[kolonne] = gdf[kolonne].astype(str)
+
+    return noder.reset_index(), kanter.reset_index()
 
 
 def befolkning_per_bydel(rutenett, bydeler, befolkningskolonne="poptot",

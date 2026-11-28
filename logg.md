@@ -54,3 +54,11 @@
     - Lastet ned N50 Kartdata for Oslo fra Geonorge (FileGDB, CC BY 4.0). Bruker laget N50_Arealdekke_omrade.
     - Trekker fra Havflate, Innsjø, InnsjøRegulert og Elv. Nordstrand er 38 % vann, Grünerløkka under 1 %.
     - Landarealet lagres og skal brukes i alt som regnes per km².
+
+    ### Gatenett fra OSM (1.6)
+    - Henter gangnett (network_type="walk") med osmnx.graph_from_polygon og lagrer som GraphML i data/osm/.
+    - Første forsøk for hele analyseområdet ga bare Nordstrand: graph_from_polygon beholder bare den største sammenhengende delen. Henter nå én graf per bydel med buffer.
+    - project_graph velger UTM 32 for Oslo hvis ikke CRS angis. Angir EPSG:25833 eksplisitt.
+    - Gangnettet har hver gate i begge retninger (dobbel lengde). Gjør grafen urettet før lengder summeres: 546 km i Grünerløkka, 733 km i Nordstrand (med buffer).
+    - Grünerløkka har mange fortau tegnet som egne footway, Nordstrand mange service-veier (innkjørsler). Må velge veityper når kryss og gatelengde regnes ut.
+    - Overpass-serveren var overbelastet (502) en stund. Løste seg ved å prøve igjen.
