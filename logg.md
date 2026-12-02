@@ -98,3 +98,22 @@
     - Spearman ρ ≈ 0,3 mellom tetthet og avstand per rute: svak positiv sammenheng.
     - Ny funksjon for kart side om side med felles fargeskala og grå bakgrunn for områder uten data. Fire figurer lagret i figurer/.
     - Ikke testet med andre bydeler ennå (krever ny OSM-nedlasting i 01). Tas i steg 4.
+
+- Steg 3: ny notatbok 03_gatenett.ipynb. 02 lagrer nå også parkene i analyse.gpkg.
+
+    ### Nettverksmål (3.1)
+    - Klipper grafen til bydelen på land (truncate_graph_polygon med retain_all=True, ellers forsvinner øyene).
+    - To varianter: alle gangveier og bare gater (uten footway, path, steps, cycleway, service m.fl.). Fjerner veityper før klipping.
+    - highway er tekst etter GraphML ("['steps', 'footway']"), lagde funksjon som tolker det.
+    - osmnx teller noder med 2 gater som kryss. Etter at fortau er fjernet blir mange slike, så jeg teller kryss som noder med minst 3 gater, og regner street_count på nytt.
+    - Grünerløkka 1024 kryss/km² med alle gangveier, men 80 med bare gater. Nordstrand 468 og 31. Gatelengde per kryss 169 m mot 275 m.
+
+    ### Gangavstand (3.2–3.3)
+    - Parkinngang = node innenfor 20 m fra park. multi_source_dijkstra fra alle innganger, nearest_nodes fra midten av rutedelen.
+    - Én rutedel ved E6/Ring 3 fikk 2,3 km fordi den ble koblet til en node på motortrafikkvei. Kobler nå bare til noder med minst én gangbar vei.
+    - Innen 300 m: 90 → 65 % (Grünerløkka) og 84 → 64 % (Nordstrand) når det måles langs gatene. Omveisfaktor 1,48 mot 1,64.
+
+    ### Figurer og interaktivt kart (3.4–3.5)
+    - Kart gangavstand, spredningsplott gang mot luftlinje, stolper for nettverksmål.
+    - Interaktivt kart med explore/folium og LayerControl. CartoDB krever nå API-nøkkel, bruker OpenStreetMap-bakgrunn.
+    - Kjørte 01, 02 og 03 fra start til slutt uten feil.

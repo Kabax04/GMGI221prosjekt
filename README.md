@@ -58,9 +58,10 @@ Notatboken er testet fra tom `data/mellomresultater/` og lager alle lagene på n
    `conda env create -f environment.yml` og `conda activate gmgi221`
 2. Start Jupyter/VS Code fra det aktiverte miljøet (ellers kan kjernen krasje på Windows).
 3. Kjør `01_datainnsamling.ipynb` fra start til slutt. Den leser rådata fra `data/` og lagrer rensede lag i `data/mellomresultater/`. OSM-data leses fra `data/osm/`. Sett `OPPDATER_DATA = True` for å laste dem ned på nytt.
-4. Kjør `02_analyse.ipynb`. Den leser bare fra `data/mellomresultater/`, lagrer indikatortabellen (`indikatorer.csv`) og rutedelene med avstand (`analyse.gpkg`) der, og figurene i `figurer/`.
+4. Kjør `02_analyse.ipynb`. Den leser bare fra `data/mellomresultater/`, lagrer indikatortabellen (`indikatorer.csv`), rutedelene med avstand og parkene (`analyse.gpkg`) der, og figurene i `figurer/`.
+5. Kjør `03_gatenett.ipynb`. Den leser gatenettene fra `data/osm/` og resultatene fra 02, og lagrer `indikatorer_alle.csv`, figurer og det interaktive kartet (`figurer/interaktivt_kart_gangavstand.html`, åpnes i nettleser).
 
-Bydeler, buffer, tagger og filstier endres i oppsettcellen øverst i notatbøkene. `BYDELER` må være lik i begge.
+Bydeler, buffer, tagger og filstier endres i oppsettcellen øverst i notatbøkene. `BYDELER` må være lik i alle tre.
 
 ### Status analyse (`02_analyse.ipynb`)
 - [x] 2.1 Befolkning, tetthet og vekst (indikator 3)
@@ -69,12 +70,21 @@ Bydeler, buffer, tagger og filstier endres i oppsettcellen øverst i notatbøken
 - [x] 2.4 Samletabell
 - [x] 2.5 Tetthet mot avstand til park per rute (spørsmål 3)
 - [x] 2.6 Figurer (kart side om side med felles skala, stolper, spredningsplott)
-- [ ] Gatenett og gangavstand (indikator 2, steg 3)
+
+### Status gatenett (`03_gatenett.ipynb`)
+- [x] 3.1 Nettverksmål (indikator 2) for «alle gangveier» og «bare gater»
+- [x] 3.2 Gangavstand til park langs gatenettet
+- [x] 3.3 Gangavstand mot luftlinje (omveisfaktor), oppdatert samletabell
+- [x] 3.4 Figurer (kart, spredningsplott, stolper)
+- [x] 3.5 Interaktivt kart (folium, lagvelger, tooltips)
+- [ ] 3.6 Bysykkel (valgfritt, F)
 
 **Valg i analysen:**
 - Ruter som krysser bydelsgrensen fordeles etter andel av rutas *landareal* (antar jevnt fordelt befolkning).
 - «Park» = park, hage, friområde og skog, sammenhengende områder ≥ 0,5 ha, ikke `access=private` (WHO: ≥ 0,5–1 ha innen 300 m).
 - Avstand i luftlinje fra midten av hver rutedel (usikkerhet opptil ca. 177 m).
+- Nettverksmål regnes for bydelen på land, både for hele gangnettet og «bare gater» (uten fortau, stier, trapper, sykkelveier og service-veier). Kryss = noder der minst 3 gater møtes.
+- Gangavstand: parkinngang = node innenfor 20 m fra park. Korteste vei fra alle innganger med `networkx.multi_source_dijkstra_path_length()`. Ruter kobles ikke til noder som bare ligger på motortrafikkveier.
 
 **Foreløpige hovedfunn (2026):**
 
@@ -85,9 +95,16 @@ Bydeler, buffer, tagger og filstier endres i oppsettcellen øverst i notatbøken
 | Tetthet (per km² land) | 14 200 | 3 300 |
 | Grønt (% av land) | 21 % | 23 % |
 | Grønt per innbygger | 15 m² | 70 m² |
-| Bor innen 300 m fra park ≥ 0,5 ha | 90 % | 84 % |
+| Bor innen 300 m fra park ≥ 0,5 ha (luftlinje) | 90 % | 84 % |
+| Bor innen 300 m fra park ≥ 0,5 ha (gangavstand) | 65 % | 64 % |
+| Median omveisfaktor | 1,48 | 1,64 |
+| Kryss per km² (bare gater) | 80 | 31 |
+| Gatelengde per kryss (bare gater) | 169 m | 275 m |
+| Andel blindveier (alle gangveier / bare gater) | 14 % / 14 % | 34 % / 18 % |
 
 - Vannkorrigeringen snur grøntandelen: uten den ville Nordstrand hatt 14,5 % og Grünerløkka sett grønnest ut.
+- Luftlinje overvurderer tilgangen kraftig. Langs gatene er bydelene nesten like.
+- Fortau tegnet som egne linjer gir Grünerløkka over 1000 «kryss» per km² i hele gangnettet. Med bare gater er det 80.
 - Tilgangen er følsom for parkstørrelse: med parker ≥ 5 ha snur rangeringen (51 % mot 63 %).
 - Spørsmål 3: svak positiv sammenheng mellom tetthet og avstand til park per rute (Spearman ρ ≈ 0,3 i begge bydelene).
 

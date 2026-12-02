@@ -706,6 +706,165 @@ def andel_innen(deler, avstandkolonne, befolkningskolonne, grense_m, navnekolonn
 
 
 # ---------------------------------------------------------------------------
+# Analyse: gatenett og gangavstand
+# ---------------------------------------------------------------------------
+
+def les_og_projiser_gatenett(fil, crs="EPSG:25833"):
+    """Leser et gatenett lagret som GraphML og projiserer det til `crs`.
+
+    Koordinatsystemet angis eksplisitt, fordi osmnx.project_graph() ellers
+    velger UTM sone 32 for Oslo (se 1.6 i datainnsamlingen).
+    """
+    assert fil.exists(), f"Finner ikke {fil}. Kjør 01_datainnsamling.ipynb først."
+    return osmnx.project_graph(osmnx.load_graphml(fil), to_crs=crs)
+
+
+def veityper(verdi):
+    """Gjør highway-verdien til en kant om til en liste med veityper.
+
+    Etter lagring som GraphML er lister blitt tekst, f.eks.
+    "['steps', 'footway']". Både lister, slik tekst og enkeltverdier
+    håndteres. Eksempel: veityper("['steps', 'footway']") -> ["steps", "footway"].
+    """
+    if isinstance(verdi, list):
+        return [str(v) for v in verdi]
+    tekst = str(verdi)
+    if tekst.startswith("["):
+        return [v.strip(" '\"") for v in tekst.strip("[]").split(",")]
+    return [tekst]
+
+
+def klipp_graf(graf, polygon):
+    """Beholder bare den delen av gatenettet som ligger innenfor `polygon`.
+
+    Bruker osmnx.truncate.truncate_graph_polygon() med retain_all=True, slik
+    at deler av nettet som ikke henger sammen med resten (f.eks. på øyer)
+    blir med. Grafen og polygonet må være i samme koordinatsystem.
+    """
+    return osmnx.truncate.truncate_graph_polygon(graf, polygon, retain_all=True)
+
+
+def oppdater_gater_per_node(graf):
+    """Regner ut antall gater per node (street_count) på nytt.
+
+    osmnx regner ut street_count når nettet lastes ned. Fjernes kanter
+    etterpå, blir tallet feil, og da blir også kryss og blindveier i
+    basic_stats() feil.
+    """
+    antall = osmnx.stats.count_streets_per_node(graf)
+    networkx.set_node_attributes(graf, values=antall, name="street_count")
+    return graf
+
+
+def fjern_veityper(graf, typer):
+    """Fjerner kanter der *alle* veitypene er i `typer` (f.eks. fortau og stier).
+
+    En kant med flere typer, f.eks. ["service", "residential"], beholdes hvis
+    minst én av typene ikke skal fjernes. Noder uten kanter fjernes, og
+    antall gater per node regnes ut på nytt. Returnerer en ny graf.
+    """
+    ny = graf.copy()
+    fjernes = []
+    for u, v, nokkel, data in ny.edges(keys=True, data=True):
+        if all(veitype in typer for veitype in veityper(data.get("highway"))):
+            fjernes.append((u, v, nokkel))
+
+    ny.remove_edges_from(fjernes)
+    ny.remove_nodes_from(list(networkx.isolates(ny)))
+    return oppdater_gater_per_node(ny)
+
+
+def nettverksmaal(graf, areal_m2):
+    """Regner ut nettverksmål for et gatenett.
+
+    Målene bygger på antall gater per node (street_count) og samlet
+    gatelengde fra osmnx.basic_stats():
+
+    - kryss = noder der minst 3 gater møtes,
+    - blindveier = noder med bare 1 gate.
+
+    osmnx regner alle noder med mer enn 1 gate som kryss. Når veityper er
+    fjernet (fjern_veityper()), blir mange tidligere kryss til noder med 2
+    gater, som bare er et punkt midt på en gate. Derfor telles kryss her
+    som noder med minst 3 gater, slik at begge variantene måles likt.
+
+    `areal_m2` er arealet nettet dekker (her bydelens landareal). Returnerer
+    en ordbok med kryss per km², gatelengde (km per km²), gjennomsnittlig
+    antall gater per kryss, andel blindveier (% av kryss og blindveier) og
+    gatelengde per kryss (m), som sier noe om hvor store kvartalene er.
+    """
+    gater_per_node = pandas.Series(dict(graf.nodes(data="street_count")))
+    kryss = gater_per_node[gater_per_node >= 3]
+    blindveier = gater_per_node[gater_per_node == 1]
+
+    gatelengde_m = osmnx.basic_stats(graf, area=areal_m2)["street_length_total"]
+    areal_km2 = areal_m2 / 1_000_000
+
+    return {
+        "kryss per km²": len(kryss) / areal_km2,
+        "gatelengde (km per km²)": gatelengde_m / 1000 / areal_km2,
+        "gater per kryss": kryss.mean(),
+        "andel blindveier (%)": len(blindveier) / (len(kryss) + len(blindveier)) * 100,
+        "gatelengde per kryss (m)": gatelengde_m / len(kryss),
+    }
+
+
+def parkinnganger(noder, parker, avstand_m=20):
+    """Finner nodene i gatenettet som kan regnes som innganger til en park.
+
+    En node er en inngang hvis den ligger innenfor `avstand_m` meter fra en
+    park (eller inne i den). Det fanger opp stier inn i parken og gater som
+    går langs parkkanten. Returnerer en liste med node-ID-er.
+    """
+    assert noder.crs == parker.crs, "Noder og parker må ha samme koordinatsystem"
+
+    soner = geopandas.GeoDataFrame(geometry=parker.buffer(avstand_m), crs=parker.crs)
+    innenfor = noder.sjoin(soner, predicate="within")
+    return list(innenfor.index.unique())
+
+
+def gangavstand_til_park(graf, innganger, fra,
+                         ikke_start_paa=("trunk", "trunk_link", "motorway", "motorway_link")):
+    """Gangavstand fra hver rad i `fra` til nærmeste parkinngang langs gatenettet.
+
+    1. Avstanden fra alle parkinngangene til alle noder i nettet regnes ut på
+       én gang med networkx.multi_source_dijkstra_path_length(), med
+       kantlengden som vekt. Det er det samme som korteste vei fra hver node
+       til *nærmeste* inngang, men mye raskere enn å regne én og én rute.
+    2. For hver rad i `fra` finnes nærmeste node fra midtpunktet med
+       osmnx.nearest_nodes(), som i nettverksforelesningen. Noder som bare
+       ligger på store bilveier (`ikke_start_paa`) hoppes over, fordi ingen
+       starter gåturen sin midt på en motortrafikkvei.
+    3. Gangavstanden er avstanden fram til noden (luftlinje) pluss avstanden
+       langs nettet.
+
+    `graf` bør være urettet og projisert. Returnerer en pandas.DataFrame med
+    kolonnene gangavstand_m og avstand_til_nett_m, med samme indeks som `fra`.
+    """
+    assert len(innganger) > 0, "Det finnes ingen parkinnganger i nettet"
+
+    avstand_langs_nett = networkx.multi_source_dijkstra_path_length(graf, set(innganger),
+                                                                    weight="length")
+
+    # Noder med minst én kant som ikke er en stor bilvei
+    startnoder = set()
+    for u, v, data in graf.edges(data=True):
+        if not all(veitype in ikke_start_paa for veitype in veityper(data.get("highway"))):
+            startnoder.update([u, v])
+
+    midtpunkter = fra.centroid
+    naermeste_node, avstand_til_nett = osmnx.nearest_nodes(
+        graf.subgraph(startnoder), midtpunkter.x, midtpunkter.y, return_dist=True
+    )
+
+    resultat = pandas.DataFrame(index=fra.index)
+    resultat["avstand_til_nett_m"] = avstand_til_nett
+    resultat["gangavstand_m"] = [avstand_langs_nett.get(node) for node in naermeste_node]
+    resultat["gangavstand_m"] = resultat["gangavstand_m"] + resultat["avstand_til_nett_m"]
+    return resultat
+
+
+# ---------------------------------------------------------------------------
 # Visualisering
 # ---------------------------------------------------------------------------
 
