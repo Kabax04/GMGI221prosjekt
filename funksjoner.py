@@ -6,6 +6,7 @@ Funksjonene importeres i notatbøkene med `import funksjoner`.
 import datetime
 
 import geopandas
+import matplotlib.pyplot
 import networkx
 import osmnx
 import pandas
@@ -553,3 +554,197 @@ def lagre_lag(gdf, fil, lag):
 
     fil.parent.mkdir(parents=True, exist_ok=True)
     gdf.to_file(fil, layer=lag, driver="GPKG")
+
+
+# ---------------------------------------------------------------------------
+# Analyse: befolkning
+# ---------------------------------------------------------------------------
+
+def fordel_befolkning(rutenett, bydeler_land, befolkningskolonner,
+                      id_kolonne="ssbid250m", navnekolonne="bydel"):
+    """Fordeler befolkningen i rutene på bydelene etter areal.
+
+    Rutenettet deles med bydelsgrensene (overlay, intersection), slik at en
+    rute som krysser en grense blir til flere deler. Hver del får en andel av
+    befolkningen lik delens areal delt på rutas *landareal* (summen av alle
+    delene av ruta). Ved å bruke landarealet, og ikke hele ruta på 62 500 m²,
+    mister ikke ruter ved kysten innbyggere til den delen som ligger i sjøen.
+
+    Antakelse: innbyggerne er jevnt fordelt på landarealet i ruta.
+
+    `bydeler_land` bør inneholde *alle* bydelene, slik at hele ruta er med
+    når landarealet regnes ut. Returnerer en GeoDataFrame med én rad per
+    rutedel, med kolonnene id, bydel, andel, de fordelte
+    befolkningskolonnene, og de opprinnelige verdiene for hele ruta
+    (<kolonne>_rute).
+    """
+    assert rutenett.crs == bydeler_land.crs, "Rutenett og bydeler må ha samme koordinatsystem"
+    for kolonne in befolkningskolonner:
+        assert kolonne in rutenett.columns, f"Kolonnen {kolonne} mangler i rutenettet"
+
+    deler = rutenett[[id_kolonne] + befolkningskolonner + ["geometry"]].overlay(
+        bydeler_land[[navnekolonne, "geometry"]], how="intersection"
+    )
+
+    deler["areal_m2"] = deler.area
+    landareal_rute = deler.groupby(id_kolonne)["areal_m2"].transform("sum")
+    deler["andel"] = deler["areal_m2"] / landareal_rute
+
+    for kolonne in befolkningskolonner:
+        deler[f"{kolonne}_rute"] = deler[kolonne]
+        deler[kolonne] = deler[kolonne] * deler["andel"]
+
+    return deler
+
+
+def oppsummer_befolkning(deler, bydeler_land, aar_fra, aar_til, navnekolonne="bydel"):
+    """Lager en tabell med befolkning, tetthet og vekst per bydel.
+
+    `deler` er resultatet fra fordel_befolkning(), med kolonnene
+    bef_<aar_fra> og bef_<aar_til>. Tettheten regnes per km² *landareal*
+    (kolonnen landareal_km2 i `bydeler_land`).
+
+    Returnerer en pandas.DataFrame med én rad per bydel.
+    """
+    fra, til = f"bef_{aar_fra}", f"bef_{aar_til}"
+
+    tabell = deler.groupby(navnekolonne)[[fra, til]].sum()
+    tabell = tabell.join(bydeler_land.set_index(navnekolonne)["landareal_km2"], how="inner")
+
+    tabell[f"tetthet_{aar_til}"] = tabell[til] / tabell["landareal_km2"]
+    tabell["vekst_prosent"] = (tabell[til] / tabell[fra] - 1) * 100
+
+    return tabell
+
+
+# ---------------------------------------------------------------------------
+# Analyse: grøntareal og tilgang til park
+# ---------------------------------------------------------------------------
+
+def gront_per_bydel(gronnareal, bydeler_land, navnekolonne="bydel", kategorikolonne=None):
+    """Regner ut grøntareal (km²) innenfor hver bydel på land.
+
+    Uten `kategorikolonne` brukes det sammenslåtte grøntarealet (uten
+    overlapp), og resultatet er en pandas.Series med km² per bydel. Med
+    `kategorikolonne` (f.eks. "kategori") blir resultatet en tabell med én
+    kolonne per kategori. Merk at kategoriene kan overlappe hverandre, så
+    summen av kategoriene kan bli litt større enn det sammenslåtte arealet.
+    """
+    assert gronnareal.crs == bydeler_land.crs, "Grøntareal og bydeler må ha samme koordinatsystem"
+
+    kolonner = ["geometry"] if kategorikolonne is None else [kategorikolonne, "geometry"]
+    deler = bydeler_land[[navnekolonne, "geometry"]].overlay(gronnareal[kolonner],
+                                                             how="intersection")
+    deler["areal_km2"] = deler.area / 1_000_000
+
+    if kategorikolonne is None:
+        return deler.groupby(navnekolonne)["areal_km2"].sum()
+
+    return deler.pivot_table(index=navnekolonne, columns=kategorikolonne,
+                             values="areal_km2", aggfunc="sum", fill_value=0)
+
+
+def velg_parker(gronnareal, kategorier, min_areal_m2, utelat_private=True):
+    """Velger grøntområder som regnes som "park" når tilgang skal måles.
+
+    1. beholder flatene med en kategori i `kategorier`,
+    2. fjerner flater med access=private hvis `utelat_private` er True,
+    3. slår sammen flater som henger sammen (dissolve), slik at f.eks. en park
+       og skogen ved siden av blir ett område, og deler dem opp i separate
+       områder igjen (explode),
+    4. beholder bare områder som er minst `min_areal_m2` store.
+
+    Returnerer en GeoDataFrame med ett sammenhengende område per rad og
+    kolonnen areal_m2.
+    """
+    parker = gronnareal[gronnareal["kategori"].isin(kategorier)]
+    if utelat_private and "access" in parker.columns:
+        parker = parker[parker["access"] != "private"]
+
+    omraader = parker[["geometry"]].dissolve().explode(index_parts=False)
+    omraader = omraader.reset_index(drop=True)
+    omraader["areal_m2"] = omraader.area
+
+    return omraader[omraader["areal_m2"] >= min_areal_m2].reset_index(drop=True)
+
+
+def avstand_til_naermeste(fra, til, avstandkolonne="avstand_m"):
+    """Finner avstanden i luftlinje fra hver rad i `fra` til nærmeste objekt i `til`.
+
+    Bruker sjoin_nearest() som i forelesningen om nærmeste nabo. Er `fra`
+    polygoner, måles avstanden fra midtpunktet (sentroiden). Ligger to
+    objekter i `til` like langt unna, beholdes bare det første, slik at
+    resultatet har like mange rader som `fra`.
+
+    Returnerer en kopi av `fra` med kolonnen `avstandkolonne` (meter).
+    """
+    assert fra.crs == til.crs, "Lagene må ha samme koordinatsystem"
+    assert fra.crs.is_projected, "Lagene må være i et projisert CRS (meter)"
+
+    punkter = fra.copy()
+    punkter["geometry"] = punkter.centroid
+
+    naermeste = punkter.sjoin_nearest(til[["geometry"]], distance_col=avstandkolonne)
+    naermeste = naermeste[~naermeste.index.duplicated(keep="first")]
+
+    resultat = fra.copy()
+    resultat[avstandkolonne] = naermeste[avstandkolonne]
+    return resultat
+
+
+def andel_innen(deler, avstandkolonne, befolkningskolonne, grense_m, navnekolonne="bydel"):
+    """Andel av befolkningen som bor innenfor `grense_m` meter, per bydel.
+
+    Hver rutedel teller med sin (fordelte) befolkning. Returnerer en
+    pandas.Series med andeler mellom 0 og 1.
+    """
+    innenfor = deler[avstandkolonne] <= grense_m
+    befolkning_innenfor = (deler[befolkningskolonne] * innenfor).groupby(deler[navnekolonne]).sum()
+    befolkning_totalt = deler.groupby(navnekolonne)[befolkningskolonne].sum()
+
+    return befolkning_innenfor / befolkning_totalt
+
+
+# ---------------------------------------------------------------------------
+# Visualisering
+# ---------------------------------------------------------------------------
+
+def kart_side_om_side(gdf, kolonne, bydeler, tittel, enhet, cmap="viridis",
+                      navnekolonne="bydel", omriss=None, symmetrisk=False):
+    """Lager ett kart per bydel ved siden av hverandre, med felles fargeskala.
+
+    `gdf` må ha en kolonne `navnekolonne` som sier hvilken bydel hver rad
+    hører til. Fargeskalaen (vmin, vmax) er lik i alle kartene, slik at
+    fargene kan sammenlignes direkte. Med `symmetrisk=True` blir skalaen
+    symmetrisk rundt 0 (for endringer, med en todelt fargeskala som "RdBu").
+    `omriss` (f.eks. bydelene på land) fylles med lys grå under dataene og
+    tegnes med svart kant, slik at områder uten data (f.eks. uten
+    innbyggere) skiller seg fra verdien 0.
+
+    Returnerer figure, slik at den kan lagres med figure.savefig().
+    """
+    vmin, vmax = gdf[kolonne].min(), gdf[kolonne].max()
+    if symmetrisk:
+        vmax = max(abs(vmin), abs(vmax))
+        vmin = -vmax
+    figure, axes = matplotlib.pyplot.subplots(nrows=1, ncols=len(bydeler),
+                                              figsize=(6.5 * len(bydeler), 6.5))
+    if len(bydeler) == 1:
+        axes = [axes]
+
+    for axis, navn in zip(axes, bydeler):
+        if omriss is not None:
+            omriss[omriss[navnekolonne] == navn].plot(ax=axis, color="lightgrey")
+        gdf[gdf[navnekolonne] == navn].plot(
+            ax=axis, column=kolonne, cmap=cmap, vmin=vmin, vmax=vmax, legend=True,
+            legend_kwds={"label": enhet, "shrink": 0.6},
+        )
+        if omriss is not None:
+            omriss[omriss[navnekolonne] == navn].boundary.plot(ax=axis, color="black",
+                                                                linewidth=1)
+        axis.set_title(navn)
+        axis.set_axis_off()
+
+    figure.suptitle(tittel, fontsize=14)
+    figure.tight_layout()
+    return figure

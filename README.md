@@ -58,9 +58,38 @@ Notatboken er testet fra tom `data/mellomresultater/` og lager alle lagene på n
    `conda env create -f environment.yml` og `conda activate gmgi221`
 2. Start Jupyter/VS Code fra det aktiverte miljøet (ellers kan kjernen krasje på Windows).
 3. Kjør `01_datainnsamling.ipynb` fra start til slutt. Den leser rådata fra `data/` og lagrer rensede lag i `data/mellomresultater/`. OSM-data leses fra `data/osm/`. Sett `OPPDATER_DATA = True` for å laste dem ned på nytt.
-4. Kjør `02_analyse.ipynb` *(kommer)*.
+4. Kjør `02_analyse.ipynb`. Den leser bare fra `data/mellomresultater/`, lagrer indikatortabellen (`indikatorer.csv`) og rutedelene med avstand (`analyse.gpkg`) der, og figurene i `figurer/`.
 
-Bydeler, buffer, tagger og filstier endres i oppsettcellen øverst i notatboken.
+Bydeler, buffer, tagger og filstier endres i oppsettcellen øverst i notatbøkene. `BYDELER` må være lik i begge.
+
+### Status analyse (`02_analyse.ipynb`)
+- [x] 2.1 Befolkning, tetthet og vekst (indikator 3)
+- [x] 2.2 Grøntareal (indikator 1a)
+- [x] 2.3 Tilgang til park i luftlinje (indikator 1b), med følsomhetstest for parkstørrelse
+- [x] 2.4 Samletabell
+- [x] 2.5 Tetthet mot avstand til park per rute (spørsmål 3)
+- [x] 2.6 Figurer (kart side om side med felles skala, stolper, spredningsplott)
+- [ ] Gatenett og gangavstand (indikator 2, steg 3)
+
+**Valg i analysen:**
+- Ruter som krysser bydelsgrensen fordeles etter andel av rutas *landareal* (antar jevnt fordelt befolkning).
+- «Park» = park, hage, friområde og skog, sammenhengende områder ≥ 0,5 ha, ikke `access=private` (WHO: ≥ 0,5–1 ha innen 300 m).
+- Avstand i luftlinje fra midten av hver rutedel (usikkerhet opptil ca. 177 m).
+
+**Foreløpige hovedfunn (2026):**
+
+| | Grünerløkka | Nordstrand |
+|---|---|---|
+| Innbyggere | 67 300 | 56 000 |
+| Vekst 2016–2026 | 18,7 % | 10,2 % |
+| Tetthet (per km² land) | 14 200 | 3 300 |
+| Grønt (% av land) | 21 % | 23 % |
+| Grønt per innbygger | 15 m² | 70 m² |
+| Bor innen 300 m fra park ≥ 0,5 ha | 90 % | 84 % |
+
+- Vannkorrigeringen snur grøntandelen: uten den ville Nordstrand hatt 14,5 % og Grünerløkka sett grønnest ut.
+- Tilgangen er følsom for parkstørrelse: med parker ≥ 5 ha snur rangeringen (51 % mot 63 %).
+- Spørsmål 3: svak positiv sammenheng mellom tetthet og avstand til park per rute (Spearman ρ ≈ 0,3 i begge bydelene).
 
 ### Indikatorer og metoder (kriterium B)
 1. **Grøntareal og tilgang til grønt**

@@ -70,3 +70,31 @@
     - Testet at notatboken lager alle mellomresultater på nytt fra tom mappe.
     - Oppsummeringstabell over lagene og tre valg som må tas i analysen (grenseruter, hva er «park», hvilke veityper).
     - Punkt 1 i arbeidsplanen er ferdig.
+
+## 2 Des
+
+- Lagde plan for steg 2 (indikator 1 og 3, spørsmål 3) og startet på 02_analyse.ipynb.
+
+    ### Valg
+    - Grenseruter fordeles etter andel av rutas landareal (ikke hele ruta, ellers mister kystruter folk til sjøen).
+    - Park = park, hage, friområde, skog. Sammenhengende ≥ 0,5 ha, ikke private (WHO-anbefaling, 300 m).
+    - Avstand i luftlinje fra midten av rutedelen med sjoin_nearest.
+
+    ### Befolkning (2.1)
+    - Fordelingen beholder alle 726 281 innbyggere. Gir 1–4 % flere i bydelene enn midtpunktmetoden.
+    - Grünerløkka 67 300 (vekst 18,7 %), Nordstrand 56 000 (10,2 %). Veksten i Grünerløkka er konsentrert rundt Løren/Hasle.
+    - Tetthet 14 200 mot 3 300 per km² land.
+
+    ### Grøntareal (2.2)
+    - Grøntandel 21 % mot 23 %. Uten vannkorrigering ville Nordstrand fått 14,5 %, så korrigeringen snur konklusjonen.
+    - 15 mot 70 m² grønt per innbygger. Grünerløkka mest parker (Tøyenparken, Botanisk hage, Sofienbergparken), Nordstrand mest skog.
+    - Rettet feil i 01: Tøyenparken og Botanisk hage ligger i Grünerløkka, ikke utenfor.
+
+    ### Tilgang til park (2.3)
+    - 90 % (Grünerløkka) og 84 % (Nordstrand) bor innen 300 m fra park ≥ 0,5 ha.
+    - Følsomhetstest: med parker ≥ 5 ha snur det (51 % mot 63 %). Viktig i diskusjonen.
+
+    ### Spørsmål 3 og figurer (2.5–2.6)
+    - Spearman ρ ≈ 0,3 mellom tetthet og avstand per rute: svak positiv sammenheng.
+    - Ny funksjon for kart side om side med felles fargeskala og grå bakgrunn for områder uten data. Fire figurer lagret i figurer/.
+    - Ikke testet med andre bydeler ennå (krever ny OSM-nedlasting i 01). Tas i steg 4.
