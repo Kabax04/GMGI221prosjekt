@@ -117,3 +117,33 @@
     - Kart gangavstand, spredningsplott gang mot luftlinje, stolper for nettverksmål.
     - Interaktivt kart med explore/folium og LayerControl. CartoDB krever nå API-nøkkel, bruker OpenStreetMap-bakgrunn.
     - Kjørte 01, 02 og 03 fra start til slutt uten feil.
+
+## 3 Des
+
+- Steg 4 (ferdigstilling). Valg: alle indikatorer for alle 15 bydeler i egen notatbok, Claude lager rapportutkast, test fra ren kopi.
+
+    ### Alle bydeler (4.1)
+    - Ny notatbok 04_alle_bydeler.ipynb som bruker de samme funksjonene på alle 15 bydeler (uten Sentrum og Marka).
+    - OSM-data for alle bydeler lagres i data/osm/alle_bydeler/, som er i .gitignore (for stort for innleveringen).
+    - Ny funksjon som prøver nedlastingen fra OSM på nytt hvis Overpass er overbelastet.
+
+    ### Kodekvalitet (4.2)
+    - Sjekket funksjoner.py og notatbøkene med pycodestyle og pyflakes (i et eget midlertidig miljø, ikke kursmiljøet).
+    - Rettet type() == dict til isinstance(), lange linjer og innrykk. Ny funksjon vektet_snitt() erstatter kopiert kode i 02 og 03.
+    - Bruker maks linjelengde 99 (PEP8 tillater det). Alle 41 funksjoner er i bruk.
+
+    ### Rapport (4.3)
+    - README er nå rapporten: innhold, kjøreanvisning, introduksjon, data, metode, resultater med figurer, diskusjon, refleksjon, utover kravene, referanser og plass til KI-erklæring.
+    - Planen er flyttet til plan.md.
+
+    ### Resultater for alle bydeler (4.1)
+    - 04 kjørte uten feil. Overpass var overbelastet flere ganger, men nye forsøk løste det. OSM-data for alle bydeler er 173 MB (ikke i git).
+    - Tallene for Grünerløkka og Nordstrand er identiske med 02 og 03.
+    - Grønt per innbygger synker sterkt med tetthet (ρ = −0,88), men tilgang til park langs gatene har ingen sammenheng med tetthet (ρ = 0,00). Best tilgang i drabantbyene (Grorud, Søndre Nordstrand, Alna), dårligst på vestkanten (Frogner, Ullern, Vestre Aker).
+    - Lagt inn i README og diskusjonen.
+
+    ### Test og zip (4.4–4.5)
+    - Kopierte filene git tar med (uten scrap/) til en tom mappe, slettet alle mellomresultater og figurer og kjørte 01–03. Ingen feil, ingen nedlasting, identiske indikatorer.
+    - figurer/.gitkeep finnes ikke i git, så notatbøkene lager nå figurer-mappen selv.
+    - Test-zip: 225 filer, 25 MB. Pakket ut og kjørte 02 og 03 uten feil.
+    - Gjenstår: KI-erklæring, fjerne scrap/ fra git, endelig commit og zip.

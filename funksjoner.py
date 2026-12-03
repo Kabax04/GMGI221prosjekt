@@ -4,6 +4,7 @@ Funksjonene importeres i notatbøkene med `import funksjoner`.
 """
 
 import datetime
+import time
 
 import geopandas
 import matplotlib.pyplot
@@ -23,7 +24,7 @@ def beskriv_kolonner(filer):
     Returnerer en tabell (pandas.DataFrame) med én rad per kolonnenavn og én
     kolonne per fil. En tom celle betyr at kolonnen ikke finnes i den filen.
     """
-    assert type(filer) == dict, "filer må være en ordbok {navn: filsti}"
+    assert isinstance(filer, dict), "filer må være en ordbok {navn: filsti}"
 
     beskrivelser = {}
     for navn, sti in filer.items():
@@ -103,7 +104,7 @@ def velg_bydeler(bydeler, navn, navnekolonne="bydel"):
 
     Returnerer en GeoDataFrame med de valgte bydelene.
     """
-    assert type(navn) == list, "navn må være en liste med bydelsnavn"
+    assert isinstance(navn, list), "navn må være en liste med bydelsnavn"
 
     gyldige = list(bydeler[navnekolonne])
     for bydel in navn:
@@ -207,6 +208,24 @@ def til_wgs84_polygon(gdf):
 # OpenStreetMap
 # ---------------------------------------------------------------------------
 
+def prov_flere_ganger(funksjon, *args, forsok=3, vent_s=60, **kwargs):
+    """Kaller `funksjon(*args, **kwargs)` og prøver på nytt hvis den feiler.
+
+    Overpass-serveren som osmnx laster ned fra, er av og til overbelastet og
+    svarer med en feil (f.eks. "502 Bad Gateway"). Da ventes det `vent_s`
+    sekunder før neste forsøk. Feiler alle `forsok` forsøkene, vises den
+    siste feilen.
+    """
+    for nummer in range(1, forsok + 1):
+        try:
+            return funksjon(*args, **kwargs)
+        except Exception as feil:
+            if nummer == forsok:
+                raise
+            print(f"  Forsøk {nummer} feilet ({type(feil).__name__}), prøver igjen om {vent_s} s")
+            time.sleep(vent_s)
+
+
 def hent_osm_objekter(omraade, tags, fil, oppdater=False):
     """Henter objekter fra OpenStreetMap innenfor et område, med mellomlagring.
 
@@ -227,7 +246,8 @@ def hent_osm_objekter(omraade, tags, fil, oppdater=False):
         return geopandas.read_file(fil)
 
     print("Laster ned fra OpenStreetMap ...")
-    objekter = osmnx.features_from_polygon(til_wgs84_polygon(omraade), tags=tags)
+    objekter = prov_flere_ganger(osmnx.features_from_polygon, til_wgs84_polygon(omraade),
+                                 tags=tags)
     objekter = objekter.reset_index()
 
     kolonner = ["element_type", "osmid", "name", "access"] + list(tags)
@@ -334,7 +354,8 @@ def hent_gatenett(omraade, fil, network_type="walk", oppdater=False):
         return osmnx.load_graphml(fil)
 
     print("Laster ned gatenett fra OpenStreetMap (kan ta noen minutter) ...")
-    graf = osmnx.graph_from_polygon(til_wgs84_polygon(omraade), network_type=network_type)
+    graf = prov_flere_ganger(osmnx.graph_from_polygon, til_wgs84_polygon(omraade),
+                             network_type=network_type)
     graf.graph["nedlastet"] = datetime.date.today().isoformat()
 
     fil.parent.mkdir(parents=True, exist_ok=True)
@@ -423,7 +444,7 @@ def slaa_sammen_rutenett(rutenett, id_kolonne="ssbid250m"):
     Returnerer en GeoDataFrame med kolonnene id_kolonne, bef_<år> for hvert
     år, og geometry.
     """
-    assert type(rutenett) == dict, "rutenett må være en ordbok {år: GeoDataFrame}"
+    assert isinstance(rutenett, dict), "rutenett må være en ordbok {år: GeoDataFrame}"
     assert len(rutenett) >= 2, "Trenger minst to år for å slå sammen"
 
     alle_crs = [gdf.crs for gdf in rutenett.values()]
@@ -692,6 +713,17 @@ def avstand_til_naermeste(fra, til, avstandkolonne="avstand_m"):
     return resultat
 
 
+def vektet_snitt(deler, kolonne, vektkolonne, navnekolonne="bydel"):
+    """Gjennomsnitt av `kolonne` per bydel, vektet med `vektkolonne`.
+
+    Brukes f.eks. til gjennomsnittlig avstand til park per innbygger: en
+    rutedel med 500 innbyggere teller fem ganger så mye som en med 100.
+    Returnerer en pandas.Series med bydelsnavn som indeks.
+    """
+    sum_vektet = (deler[kolonne] * deler[vektkolonne]).groupby(deler[navnekolonne]).sum()
+    return sum_vektet / deler.groupby(navnekolonne)[vektkolonne].sum()
+
+
 def andel_innen(deler, avstandkolonne, befolkningskolonne, grense_m, navnekolonne="bydel"):
     """Andel av befolkningen som bor innenfor `grense_m` meter, per bydel.
 
@@ -899,8 +931,9 @@ def kart_side_om_side(gdf, kolonne, bydeler, tittel, enhet, cmap="viridis",
             legend_kwds={"label": enhet, "shrink": 0.6},
         )
         if omriss is not None:
-            omriss[omriss[navnekolonne] == navn].boundary.plot(ax=axis, color="black",
-                                                                linewidth=1)
+            omriss[omriss[navnekolonne] == navn].boundary.plot(
+                ax=axis, color="black", linewidth=1
+            )
         axis.set_title(navn)
         axis.set_axis_off()
 

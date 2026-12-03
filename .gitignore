@@ -18,6 +18,10 @@ env/
 # osmnx-cache (lastes ned på nytt ved behov)
 cache/
 
+# OSM-data for alle bydeler (04_alle_bydeler.ipynb), flere hundre MB.
+# Lastes ned automatisk første gang notatboken kjøres.
+data/osm/alle_bydeler/
+
 # QGIS/GDAL-hjelpefiler
 *.aux.xml
 *.qgz~

@@ -1,163 +1,215 @@
-# GMGI221 prosjekt - Urbane indikatorer
+# Urbane indikatorer: grønt, gatenett og befolkning i Grünerløkka og Nordstrand
 
+*Prosjektoppgave i GMGI221 Automatisering av GIS-prosesser, høsten 2026*
 *Jonas Okkenhaug Bratland*
 
 ---
 
-## Plan
+**Kort fortalt:** Prosjektet er et verktøy i Python som regner ut urbane indikatorer for bydeler i Oslo: befolkningstetthet og vekst, grøntareal, tilgang til park (i luftlinje og langs gatenettet) og hvordan gatenettet er bygd opp. Verktøyet brukes til å sammenligne en tett indre bydel (Grünerløkka) med en villapreget ytre bydel (Nordstrand), og deretter på alle Oslos 15 bydeler.
 
-Tema: Urbane indikatorer: grønt, gatenett og befolkningstetthet i Grünerløkka og Nordstrand.
+Hovedfunnet er at bydelene har nesten like stor andel grønt og nesten lik tilgang til park når man måler langs gatene, selv om Nordstrand har fem ganger så mye grønt per innbygger. For hele Oslo gjelder det samme: tette bydeler har mindre grønt per innbygger, men ikke dårligere tilgang til park. Flere av resultatene snur avhengig av metodevalg, for eksempel om sjø regnes med i bydelsarealet og hvor store grøntområder som regnes som «park».
 
-### Forskningsspørsmål
-1. Hvor mye grøntareal har bydelene, og hvor stor andel av innbyggerne bor innen 300 m fra en park, målt både i luftlinje og langs gatenettet?
-2. Hvordan skiller gatenettverket seg mellom en tett indre bydel og en villapreget ytre bydel?
-3. Har tett befolkede områder dårligere tilgang til grønt enn spredt befolkede? (Besvares per 250 m-rute, ikke per bydel. To bydeler gir ingen sammenheng.)
+## Innhold
 
-### Datasett / kilder
+| Fil | Innhold |
+|---|---|
+| [`01_datainnsamling.ipynb`](01_datainnsamling.ipynb) | Innlesing, kvalitetskontroll og rensing av alle data. Lagrer rensede lag i `data/mellomresultater/`. |
+| [`02_analyse.ipynb`](02_analyse.ipynb) | Befolkning, tetthet og vekst, grøntareal, tilgang til park i luftlinje, forskningsspørsmål 3. |
+| [`03_gatenett.ipynb`](03_gatenett.ipynb) | Nettverksmål, gangavstand til park, gangavstand mot luftlinje, interaktivt kart. |
+| [`04_alle_bydeler.ipynb`](04_alle_bydeler.ipynb) | Alle indikatorene for alle 15 bydeler med de samme funksjonene. |
+| [`funksjoner.py`](funksjoner.py) | Alle funksjonene (41 stk.), med docstrings. Importeres i notatbøkene. |
+| [`environment.yml`](environment.yml) | Kursets conda-miljø. |
+| [`data/`](data/) | Rådata, OSM-data (`data/osm/`) og mellomresultater (`data/mellomresultater/`). |
+| [`figurer/`](figurer/) | Alle figurer og det interaktive kartet. |
+| [`plan.md`](plan.md), [`logg.md`](logg.md) | Arbeidsplan og arbeidslogg. |
 
-| Datasett | Kilde | Fil i `data/` | Format, CRS | Lisens | Hentet |
-|---|---|---|---|---|---|
-| Befolkning på 250 m-rutenett 2016 | SSB via Geonorge | `befolkning_250m_oslo_2016/` | FileGDB, EPSG:25833 | NLOD | 26.11.2026 |
-| Befolkning på 250 m-rutenett 2026 | SSB via Geonorge | `befolkning_250m_oslo_2026/` | GeoPackage, EPSG:25833 | NLOD | 26.11.2026 |
-| Bydelsgrenser med befolkning 2024 | Kursets forelesningsdata (Oslo kommune) | `oslo_bydeler/` | GeoJSON, EPSG:4326 | – | 26.11.2026 |
-| N50 Kartdata, arealdekke (for vann/land) | Kartverket via Geonorge | `n50_kartdata_oslo/` | FileGDB, EPSG:25833 | CC BY 4.0 | 28.11.2026 |
-| Grøntareal (`leisure=park/garden/playground`, `landuse=grass/forest/recreation_ground`, `natural=wood`) | OpenStreetMap via osmnx | `osm/gronnareal_raa.gpkg` | GeoPackage, EPSG:4326 | ODbL | 28.11.2026 |
-| Gatenett (`network_type="walk"`), én graf per bydel med buffer | OpenStreetMap via osmnx 1.9 | `osm/gatenett_walk_<bydel>.graphml` | GraphML, EPSG:4326 | ODbL | 28.11.2026 |
+## Kjøre koden
 
-- Taggene for grøntareal er en parameter (`GRONT_TAGS`).
-- OSM-data lastes bare ned når `OPPDATER_DATA = True`. Ellers leses de lagrede rådataene, slik at resultatene kan gjentas.
-- Reserve for befolkning over tid (ikke brukt): Oslo kommunes statistikkbank.
+1. Lag kursets miljø og aktiver det (ingen andre pakker trengs):
+   ```bash
+   conda env create -f environment.yml
+   conda activate gmgi221
+   ```
+2. Start Jupyter (eller VS Code) fra det aktiverte miljøet. På Windows kan kjernen krasje hvis miljøet ikke er aktivert, fordi DLL-filene til matplotlib og GDAL ikke blir funnet.
+3. Kjør notatbøkene i rekkefølge, hver fra start til slutt: `01` → `02` → `03` → `04`.
+   - 01–03 bruker data som følger med, og tar noen minutter til sammen.
+   - 04 laster ned grøntareal og gatenett for hele Oslo fra OpenStreetMap første gang (20–40 minutter). Dataene lagres i `data/osm/alle_bydeler/`, som ikke er med i innleveringen fordi den er flere hundre MB.
+4. Alle valg (bydeler, år, buffer, parkdefinisjon, veityper osv.) står i oppsettcellen øverst i hver notatbok. Analysen kan kjøres for andre bydeler ved å endre `BYDELER` (likt i 01–03), uten å endre koden ellers. OSM-data lastes da ned automatisk.
 
-### Datakvalitet og behandling (kriterium A)
-- Alt projiseres til EPSG:25833 før areal og avstand. Sjekk CRS på alle lag med en egen funksjon.
-- Kontroll per lag: tomme og ugyldige geometrier (`make_valid`), duplikater, manglende verdier, bydelsnavn med `ü` og skjulte mellomrom (`strip()`).
-- Grøntpolygoner som overlapper (f.eks. gress inni park) slås sammen (`union_all`/dissolve) før areal regnes, ellers telles de dobbelt. Rapporter hvor mye overlappet utgjorde.
-- Punkt- og linjeobjekter fra OSM filtreres bort fra grøntlaget.
-- Rutenettruter som krysser bydelsgrensen: fordel befolkning etter arealandel (eller bruk sentroiden, og forklar valget).
-- Mellomresultater lagres som GeoPackage i `data/mellomresultater/`. Koden leser fra fil hvis den finnes, og laster bare ned på nytt hvis den ikke gjør det (`OPPDATER_DATA = False`).
-- Kort tabell i notatboken: antall objekter før og etter rensing per lag.
-- Bydelspolygonene inkluderer sjø (Nordstrand 38 % vann). Vann trekkes fra med N50 Arealdekke, og **landarealet** brukes i alt som regnes per km².
-- OSM-objekter klippes til analyseområdet, fordi osmnx returnerer hele objekter som berører området.
-- Gatenettet hentes per bydel: `graph_from_polygon()` beholder bare den største sammenhengende delen, så med to adskilte områder forsvant Grünerløkka.
-- Gatenettet projiseres eksplisitt til EPSG:25833 (`project_graph()` velger ellers UTM 32) og gjøres urettet før lengder summeres (ellers dobbel lengde).
-- Fortau som egne `footway` (Grünerløkka) og mange `service`-veier (Nordstrand) påvirker kryss og gatelengde. Må velge veityper i analysen.
+OSM-dataene som følger med, er lastet ned 28.11.2026. Sett `OPPDATER_DATA = True` i 01 for å laste ned på nytt. Da kan tallene endre seg litt, fordi OSM oppdateres hele tiden.
 
-### Status datainnsamling (`01_datainnsamling.ipynb`)
-- [x] 1.1 Befolkning på rutenett 2016 og 2026
-- [x] 1.2 Bydelsgrenser
-- [x] 1.3 Vann og landareal (N50)
-- [x] 1.4 Analyseområde med 500 m buffer
-- [x] 1.5 Grøntareal fra OSM
-- [x] 1.6 Gatenett fra OSM
-- [x] 1.7 Samlet kontroll og oversikt (alle lag leses inn igjen fra fil og kontrolleres)
+---
 
-Notatboken er testet fra tom `data/mellomresultater/` og lager alle lagene på nytt uten feil.
+## 1. Introduksjon og forskningsspørsmål
 
-### Kjøre koden (utkast)
-1. Lag miljøet fra kursets miljøfil og aktiver det:
-   `conda env create -f environment.yml` og `conda activate gmgi221`
-2. Start Jupyter/VS Code fra det aktiverte miljøet (ellers kan kjernen krasje på Windows).
-3. Kjør `01_datainnsamling.ipynb` fra start til slutt. Den leser rådata fra `data/` og lagrer rensede lag i `data/mellomresultater/`. OSM-data leses fra `data/osm/`. Sett `OPPDATER_DATA = True` for å laste dem ned på nytt.
-4. Kjør `02_analyse.ipynb`. Den leser bare fra `data/mellomresultater/`, lagrer indikatortabellen (`indikatorer.csv`), rutedelene med avstand og parkene (`analyse.gpkg`) der, og figurene i `figurer/`.
-5. Kjør `03_gatenett.ipynb`. Den leser gatenettene fra `data/osm/` og resultatene fra 02, og lagrer `indikatorer_alle.csv`, figurer og det interaktive kartet (`figurer/interaktivt_kart_gangavstand.html`, åpnes i nettleser).
+Grøntområder nær boligen har betydning for helse og trivsel, og WHO anbefaler at alle bør bo innen 300 m (luftlinje) fra et grøntområde på minst 0,5–1 ha (WHO, 2016). Oslo vokser, og fortetting kan gi flere innbyggere per grøntområde. Samtidig avgjør gatenettet hvor lett det faktisk er å komme seg til et grøntområde.
 
-Bydeler, buffer, tagger og filstier endres i oppsettcellen øverst i notatbøkene. `BYDELER` må være lik i alle tre.
+Prosjektet sammenligner **Grünerløkka**, en tett indre bydel med kvartalsbebyggelse, og **Nordstrand**, en ytre bydel med mye villabebyggelse og skog. Forskningsspørsmålene er:
 
-### Status analyse (`02_analyse.ipynb`)
-- [x] 2.1 Befolkning, tetthet og vekst (indikator 3)
-- [x] 2.2 Grøntareal (indikator 1a)
-- [x] 2.3 Tilgang til park i luftlinje (indikator 1b), med følsomhetstest for parkstørrelse
-- [x] 2.4 Samletabell
-- [x] 2.5 Tetthet mot avstand til park per rute (spørsmål 3)
-- [x] 2.6 Figurer (kart side om side med felles skala, stolper, spredningsplott)
+1. **Hvor mye grøntareal har bydelene, og hvor stor andel av innbyggerne bor innen 300 m fra en park, målt både i luftlinje og langs gatenettet?**
+2. **Hvordan skiller gatenettet seg mellom en tett indre bydel og en villapreget ytre bydel?**
+3. **Har tett befolkede områder dårligere tilgang til grønt enn spredt befolkede?** (Besvares per 250 m-rute, og per bydel for alle 15 bydeler.)
 
-### Status gatenett (`03_gatenett.ipynb`)
-- [x] 3.1 Nettverksmål (indikator 2) for «alle gangveier» og «bare gater»
-- [x] 3.2 Gangavstand til park langs gatenettet
-- [x] 3.3 Gangavstand mot luftlinje (omveisfaktor), oppdatert samletabell
-- [x] 3.4 Figurer (kart, spredningsplott, stolper)
-- [x] 3.5 Interaktivt kart (folium, lagvelger, tooltips)
-- [ ] 3.6 Bysykkel (valgfritt, F)
+Indikatorene er:
 
-**Valg i analysen:**
-- Ruter som krysser bydelsgrensen fordeles etter andel av rutas *landareal* (antar jevnt fordelt befolkning).
-- «Park» = park, hage, friområde og skog, sammenhengende områder ≥ 0,5 ha, ikke `access=private` (WHO: ≥ 0,5–1 ha innen 300 m).
-- Avstand i luftlinje fra midten av hver rutedel (usikkerhet opptil ca. 177 m).
-- Nettverksmål regnes for bydelen på land, både for hele gangnettet og «bare gater» (uten fortau, stier, trapper, sykkelveier og service-veier). Kryss = noder der minst 3 gater møtes.
-- Gangavstand: parkinngang = node innenfor 20 m fra park. Korteste vei fra alle innganger med `networkx.multi_source_dijkstra_path_length()`. Ruter kobles ikke til noder som bare ligger på motortrafikkveier.
+| Indikator | Mål | Spørsmål |
+|---|---|---|
+| 1. Grøntareal og tilgang til grønt | Grøntandel av landarealet, grønt per innbygger, andel som bor innen 300 m fra park (luftlinje og gangavstand) | 1, 3 |
+| 2. Gatenett | Kryss per km², gatelengde per km², gater per kryss, andel blindveier, gatelengde per kryss | 2 |
+| 3. Befolkning | Innbyggere, tetthet per km² land, vekst 2016–2026 | 3 |
 
-**Foreløpige hovedfunn (2026):**
+## 2. Data og forhåndsbehandling
+
+| Datasett | Kilde | Format og CRS | Lisens | Hentet |
+|---|---|---|---|---|
+| Befolkning på 250 m-rutenett, 2016 og 2026 | SSB via Geonorge | FileGDB og GeoPackage, EPSG:25833 | NLOD | 26.11.2026 |
+| Bydelsgrenser med befolkning 2024 | Kursets forelesningsdata (Oslo kommune) | GeoJSON, EPSG:4326 | – | 26.11.2026 |
+| N50 Kartdata, arealdekke (vann og land) | Kartverket via Geonorge | FileGDB, EPSG:25833 | CC BY 4.0 | 28.11.2026 |
+| Grøntareal (`leisure=park/garden/playground`, `landuse=grass/forest/recreation_ground`, `natural=wood`) | OpenStreetMap via osmnx | GeoPackage, EPSG:4326 | ODbL | 28.11.2026 |
+| Gatenett (`network_type="walk"`), én graf per bydel med 500 m buffer | OpenStreetMap via osmnx 1.9 | GraphML, EPSG:4326 | ODbL | 28.11.2026 |
+
+All analyse gjøres i **EPSG:25833** (ETRS89 / UTM sone 33N). Kvalitetskontrollen er gjort for hvert lag i `01_datainnsamling.ipynb`, og til slutt leses alle lagrede lag inn igjen og kontrolleres samlet. De viktigste funnene og hvordan de er håndtert:
+
+- **Rutenettene er ulike fra år til år.** Rute-ID-en er tekst i 2016 og heltall i 2026, og kolonnene er forskjellige. ID-en gjøres om til heltall, og det kontrolleres at den stemmer med plasseringen av ruta. SSB tar bare med ruter der det bor noen, så årene slås sammen slik at ruter som bare finnes det ene året, får 0 innbyggere det andre året.
+- **Sentrum og Marka har 0 innbyggere i bydelsfilen**, men flere tusen ifølge rutenettet. Rutenettet brukes derfor som eneste befolkningskilde.
+- **Bydelspolygonene går ut i sjøen.** Nordstrand er 38 % vann, og Gamle Oslo og Frogner 40–50 %. Vann (havflate, innsjø og elv) trekkes fra med N50 arealdekke, og **landarealet** brukes i alt som regnes per km². Smale striper som blir igjen der grensene ikke stemmer helt (117 biter, 526 m²), fjernes.
+- **osmnx returnerer hele OSM-objekter** som berører området. Skogen Svartskog på andre siden av fjorden alene er 16 km². Grøntarealet klippes til analyseområdet (fra 27,7 til 8,8 km²), punkter fjernes, og overlappende flater slås sammen (1,7 % overlapp).
+- **Gatenettet må hentes per bydel.** `graph_from_polygon()` beholder bare den største sammenhengende delen av nettet, så med to adskilte områder forsvant Grünerløkka uten feilmelding.
+- **`project_graph()` velger UTM sone 32 for Oslo** hvis ikke koordinatsystemet angis. Det angis derfor alltid eksplisitt.
+- **Gangnettet har hver gate i begge retninger**, så grafen gjøres urettet før lengder summeres.
+- **Fortau er ofte tegnet som egne linjer i Grünerløkka**, og Nordstrand har mange innkjørsler (`service`). Nettverksmålene regnes derfor både for hele gangnettet og for «bare gater».
+- **Ruter som krysser en bydelsgrense** (21 % av rutene) deles med grensene, og befolkningen fordeles etter andel av rutas *landareal*.
+
+OSM-dataene lagres første gang de lastes ned, og leses deretter fra fil. Det gjør notatbøkene raske og resultatene gjentakbare.
+
+## 3. Metode
+
+Alle steg er funksjoner i `funksjoner.py`, og notatbøkene kaller dem i løkker over bydelene. Metodene bygger på kursets forelesninger (overlay, romlig kobling, buffer, aggregering, nærmeste nabo, OSM og nettverksanalyse, statiske og interaktive kart).
+
+**Befolkning (indikator 3).** Rutenettet legges over bydelene på land (`overlay`). Hver rutedel får befolkning i forhold til sin andel av rutas landareal (`fordel_befolkning()`), og tallene summeres per bydel. Tetthet = innbyggere per km² land. Vekst = endring 2016–2026 i prosent.
+
+**Grøntareal (indikator 1a).** Grøntarealet fra OSM (sammenslått, uten overlapp) legges over bydelene på land (`gront_per_bydel()`), og andelen av landarealet og m² per innbygger regnes ut.
+
+**Tilgang til park (indikator 1b).** En «park» er her et sammenhengende område på minst 0,5 ha med parker, hager, friområder eller skog (`velg_parker()`). Gressflater, lekeplasser og områder merket `access=private` er ikke med. Parker i bufferen rundt bydelen teller også.
+
+- *Luftlinje:* avstanden fra midten av hver rutedel til nærmeste park (`sjoin_nearest`, `avstand_til_naermeste()`).
+- *Gangavstand:* noder i gangnettet innenfor 20 m fra en park regnes som innganger (`parkinnganger()`). Korteste vei fra alle innganger til alle noder regnes ut på én gang med `networkx.multi_source_dijkstra_path_length()`. Midten av hver rutedel kobles til nærmeste node (`osmnx.nearest_nodes`), men ikke til noder som bare ligger på motortrafikkveier (`gangavstand_til_park()`).
+- Andelen innbyggere innen 300 m vektes med befolkningen i hver rutedel (`andel_innen()`).
+
+**Gatenett (indikator 2).** Grafen klippes til bydelen på land (`klipp_graf()`). Nettverksmålene regnes ut for hele gangnettet og for «bare gater», der fortau, stier, trapper, sykkelveier og service-veier er fjernet (`fjern_veityper()`). Et kryss er en node der minst tre gater møtes (`nettverksmaal()`).
+
+**Sammenheng (spørsmål 3).** Spearmans rangkorrelasjon mellom tetthet og avstand til park, per rute (n = 326 ruter) og per bydel (n = 15).
+
+## 4. Resultater
+
+### Indikatorer for de to bydelene (2026)
 
 | | Grünerløkka | Nordstrand |
 |---|---|---|
 | Innbyggere | 67 300 | 56 000 |
 | Vekst 2016–2026 | 18,7 % | 10,2 % |
-| Tetthet (per km² land) | 14 200 | 3 300 |
-| Grønt (% av land) | 21 % | 23 % |
+| Landareal | 4,7 km² | 16,9 km² (+ 10,2 km² sjø) |
+| Tetthet (innbyggere per km² land) | 14 200 | 3 300 |
+| Grøntareal (% av land) | 21 % | 23 % |
 | Grønt per innbygger | 15 m² | 70 m² |
-| Bor innen 300 m fra park ≥ 0,5 ha (luftlinje) | 90 % | 84 % |
-| Bor innen 300 m fra park ≥ 0,5 ha (gangavstand) | 65 % | 64 % |
-| Median omveisfaktor | 1,48 | 1,64 |
-| Kryss per km² (bare gater) | 80 | 31 |
-| Gatelengde per kryss (bare gater) | 169 m | 275 m |
-| Andel blindveier (alle gangveier / bare gater) | 14 % / 14 % | 34 % / 18 % |
+| Bor innen 300 m fra park ≥ 0,5 ha, luftlinje | 90 % | 84 % |
+| Bor innen 300 m fra park ≥ 0,5 ha, gangavstand | 65 % | 64 % |
+| Gjennomsnittlig gangavstand til park | 230 m | 253 m |
+| Median omveisfaktor (gang / luftlinje) | 1,48 | 1,64 |
+| Kryss per km², alle gangveier / bare gater | 1024 / 80 | 468 / 31 |
+| Gatelengde per kryss, bare gater | 169 m | 275 m |
+| Andel blindveier, alle gangveier / bare gater | 14 % / 14 % | 34 % / 18 % |
 
-- Vannkorrigeringen snur grøntandelen: uten den ville Nordstrand hatt 14,5 % og Grünerløkka sett grønnest ut.
-- Luftlinje overvurderer tilgangen kraftig. Langs gatene er bydelene nesten like.
-- Fortau tegnet som egne linjer gir Grünerløkka over 1000 «kryss» per km² i hele gangnettet. Med bare gater er det 80.
-- Tilgangen er følsom for parkstørrelse: med parker ≥ 5 ha snur rangeringen (51 % mot 63 %).
-- Spørsmål 3: svak positiv sammenheng mellom tetthet og avstand til park per rute (Spearman ρ ≈ 0,3 i begge bydelene).
+![Indikatorer per bydel](figurer/indikatorer_stolper.png)
 
-### Indikatorer og metoder (kriterium B)
-1. **Grøntareal og tilgang til grønt**
-   - Andel grønt per bydel og m² grønt per innbygger (overlay/clip + aggregering).
-   - Andel innbyggere innen 300 m fra park: buffer rundt parker + romlig kobling mot rutenettet.
-   - Samme mål langs gatenettet: korteste vei fra rutesentroide til nærmeste parkinngang (osmnx). Sammenlign med luftlinje.
-2. **Gatenett** (osmnx 1.9)
-   - Kryss per km², gatelengde per km², gjennomsnittlig lengde på gatestykke, andel blindveier (`basic_stats`).
-   - Kvartalsstørrelse via `polygonize` på gatelinjene hvis tiden strekker til. Ellers gater per kryss.
-3. **Befolkningstetthet og vekst**
-   - Innbyggere per km² per bydel og per rute, og endring mellom to år (tabellkobling på rute-ID).
-   - Per rute: tetthet mot avstand til nærmeste park (nærmeste nabo) → spredningsplott og korrelasjon. Svarer på spørsmål 3.
+### Grøntareal og tilgang til park (spørsmål 1)
 
-### Visualisering (kriterium C)
-- Kart side om side (underplott) for de to bydelene med **felles fargeskala** og samme målestokk.
-- Alle figurer har tittel, tegnforklaring, enheter og kilde. Bakgrunnskart med contextily.
-- Søylediagram som sammenligner indikatorene, spredningsplott for spørsmål 3, histogram over avstand til park.
-- Ett interaktivt kart (`explore()`/folium) med grønt, buffere og rutenett som lag man kan slå av og på.
-- Hver figur er knyttet til et forskningsspørsmål og lagres i `figurer/`.
+Andelen grønt er nesten lik, men fordi Grünerløkka er over fire ganger så tett befolket, har hver innbygger der bare en femdel så mye grønt. Grønt i Grünerløkka er mest opparbeidede parker (Tøyenparken, Botanisk hage, Sofienbergparken), mens tre firedeler av grøntet i Nordstrand er skog (Ekebergskogen, Lambertseterskogen, Brannfjellskogen).
 
-### Kodekvalitet og gjentakbarhet (kriterium D)
-- `funksjoner.py`: alle funksjoner med docstrings (parametere, returverdi, eksempel). Ingen logikk kopieres mellom celler.
-- Øverst i hver notatbok (`01_datainnsamling.ipynb`, `02_analyse.ipynb`): én parametercelle (`BYDELER`, `BUFFER_M`, `GRONT_TAGS`, `VANNKLASSER`, `CRS` osv.). Ingen hardkodede navn lenger ned.
-- Alle beregninger går i løkke over `BYDELER` og samles i én tabell med en rad per bydel.
-- Test: bytt `BYDELER` til to andre bydeler og kjør på nytt uten andre endringer.
-- PEP8: konsekvent navngivning, linjelengde, imports øverst. Gå gjennom til slutt.
-- Relative filstier (`pathlib`), så koden kjører på andres maskin.
+![Avstand til park i luftlinje](figurer/kart_avstand_park.png)
 
-### Rapport (kriterium E)
-README får disse delene:
-1. Introduksjon og forskningsspørsmål
-2. Data og forhåndsbehandling (inkl. funn fra kvalitetskontrollen)
-3. Metode (per indikator, med henvisning til funksjonene)
-4. Resultater (figurer med forklaring)
-5. Diskusjon: svar på hvert forskningsspørsmål
-6. Refleksjon: OSM-dekning og tagging, hva som regnes som grønt, luftlinje mot gangavstand, ruter som krysser bydelsgrensen, MAUP (resultat avhenger av inndeling), at to år ikke er en trend
-7. Hvordan kjøre koden (miljø: kursets `environment.yml`) og filoversikt med lenker
+Målt i luftlinje bor 90 % i Grünerløkka og 84 % i Nordstrand innen 300 m fra en park. **Langs gatene faller andelen til 65 % og 64 %**, og forskjellen mellom bydelene forsvinner nesten. Omveisfaktoren er høyere i Nordstrand.
 
-Notatboken har Markdown-celler før hvert steg (hva jeg gjør) og etter hvert resultat (hva jeg ser).
+![Gangavstand til park](figurer/kart_gangavstand_park.png)
 
-### Ekstrapoeng (kriterium F)
-Prioritert rekkefølge:
-1. Sammenligning av tilgang i luftlinje og langs gatenett: hvor mye overvurderer buffer tilgangen? (Hvis ikke det allerede gir uttelling under B.)
-2. Oslo Bysykkel sitt åpne API (GBFS) som ny datakilde: stasjoner per 1000 innbyggere og avstand til nærmeste stasjon.
-3. Kjøre alt for alle 15 bydeler og vise rangering (styrker uansett D).
+![Gangavstand mot luftlinje](figurer/gang_mot_luftlinje.png)
 
-## Arbeidsplan (frist 15/12)
-1. **26/11–30/11: Data.** Hent og les alle data, kvalitetskontroll, rensing, CRS, mellomlagring. Parametercelle og `.gitignore`/`.gitkeep` på plass. Sjekk at eldre rutenettår finnes.
-2. **1/12–5/12: Indikator 1 og 3.** Få dem til å virke for én bydel, gjør dem om til funksjoner, kjør i løkke for begge. Spredningsplott for spørsmål 3.
-3. **6/12–10/12: Indikator 2 og gangavstand.** osmnx-statistikk og korteste vei til park. Alle figurer og det interaktive kartet. Eventuelt F-punkt 2.
-4. **11/12–14/12: Ferdigstilling.** Kjør for alle bydeler, skriv rapportdelene, PEP8-gjennomgang. Kjør alt fra start til slutt i rent miljø, lag zip og test at den fungerer.
-5. **15/12: Buffer og levering.**
+Resultatet er følsomt for hva som regnes som park. Med parker på minst 5 ha snur rangeringen: da bor 51 % i Grünerløkka og 63 % i Nordstrand innen 300 m i luftlinje.
 
-Sjekke mot kriteriene før levering: gå gjennom tabellene i karakterbeskrivelsen og kryss av for 17–20/26–30-kravene punkt for punkt.
+### Gatenettet (spørsmål 2)
+
+![Nettverksmål](figurer/nettverksmaal_stolper.png)
+
+Grünerløkka har et mye tettere og mer finmasket gatenett: over dobbelt så mange kryss per km² (bare gater) og kortere gatestykker mellom kryssene. Nordstrand har flere blindveier, særlig når innkjørsler og stier er med. Hele gangnettet overdriver forskjellen mye, fordi fortauene i Grünerløkka er tegnet som egne linjer.
+
+### Tetthet og tilgang til grønt (spørsmål 3)
+
+![Tetthet mot avstand til park per rute](figurer/sp3_tetthet_mot_avstand_park.png)
+
+Per rute er det en **svak positiv sammenheng** mellom tetthet og avstand til park (Spearmans ρ ≈ 0,3 i begge bydelene): tettere ruter ligger i snitt litt lenger fra en park. Men de tetteste rutene i Grünerløkka ligger nesten alle innen 300 m, mens spredt bebygde ruter i Nordstrand kan ligge 300–600 m unna.
+
+![Befolkningsendring](figurer/kart_befolkningsendring.png)
+
+Veksten i Grünerløkka er konsentrert i noen få ruter rundt Løren og Hasle, mens Nordstrand har jevn og liten vekst.
+
+### Alle bydeler
+
+`04_alle_bydeler.ipynb` kjører de samme funksjonene for alle 15 bydeler. Tallene for Grünerløkka og Nordstrand blir de samme som i 02 og 03.
+
+![Indikatorer for alle bydeler](figurer/alle_bydeler_kart.png)
+
+De indre bydelene er tette, har lite grønt per innbygger og et finmasket gatenett. Den største veksten ligger i en ring øst for sentrum (Gamle Oslo 25 %, Bjerke 24 %, Grünerløkka 19 %). Grønt per innbygger varierer fra 8 m² (St. Hanshaugen) til 230 m² (Søndre Nordstrand).
+
+![Tilgang til park for alle bydeler](figurer/alle_bydeler_tilgang_park.png)
+
+Langs gatene har drabantbyene Grorud, Søndre Nordstrand og Alna best tilgang til park (87–91 %), mens vestkanten har dårligst: Frogner (46 %), Ullern (49 %) og Vestre Aker (54 %). Grünerløkka og Nordstrand er nummer 11 og 12 av 15.
+
+![Tetthet og tilgang til grønt per bydel](figurer/alle_bydeler_sp3.png)
+
+På bydelsnivå synker grønt per innbygger sterkt med tettheten (Spearmans ρ = −0,88, n = 15), men andelen som bor innen 300 m gangavstand fra en park har ingen sammenheng med tettheten (ρ = 0,00).
+
+Det interaktive kartet [`figurer/interaktivt_kart_gangavstand.html`](figurer/interaktivt_kart_gangavstand.html) viser gangavstand og luftlinje for hver rutedel, sammen med parkene. Det åpnes i en nettleser.
+
+## 5. Diskusjon
+
+**Spørsmål 1.** De to bydelene har like stor andel grønt, men svært ulikt grønt per innbygger, og grøntet er av ulik type: byparker i Grünerløkka, skog i Nordstrand. Tilgangen til park er god i begge målt i luftlinje, men langs gatene bor bare to av tre innen 300 m fra en park på minst 0,5 ha. WHO-anbefalingen er formulert i luftlinje, og overvurderer derfor hvor lett tilgangen faktisk er. At Grünerløkka scorer like godt som Nordstrand på tilgang, skyldes at mange mellomstore parker ligger spredt mellom boligene. Men med så mange flere innbyggere per park vil parkene i Grünerløkka være mye mer brukt.
+
+**Spørsmål 2.** Grünerløkka har et finmasket nett med korte kvartaler og få blindveier, typisk for indre by. Nordstrand har et grovere nett med lengre avstand mellom kryssene og flere blindveier, typisk for villaområder. Det gir seg utslag i omveisfaktoren: i Nordstrand må man gå lenger i forhold til luftlinjen for å nå en park.
+
+**Spørsmål 3.** Tette områder har *mindre grønt per innbygger*, men ikke *dårligere tilgang* til en park. Per rute er det en svak tendens til at tettere områder ligger lenger fra park, og mellom bydelene er det ingen sammenheng mellom tetthet og tilgang. Det er *hvor* parkene ligger som betyr mest: drabantbyene i øst og sør er planlagt med grøntdrag og skog tett på boligene, mens villaområdene på vestkanten har mye privat grønt, men få offentlige parker innen gangavstand. Den lille, tette indre byen har altså parker nær folk, men parkene må deles av svært mange.
+
+**Metodevalgene betyr mye.** Tre valg endret konklusjonen underveis: (1) uten å trekke fra sjøen ville Nordstrand hatt 14,5 % grønt, og Grünerløkka ville sett grønnest ut, (2) med parker på minst 5 ha i stedet for 0,5 ha snur rangeringen på tilgang, og (3) med hele gangnettet i stedet for bare gater blir forskjellen i nettverksmål mye større. Resultatene må derfor alltid leses sammen med definisjonene.
+
+## 6. Refleksjon: antakelser, skjevheter og usikkerhet
+
+- **OSM er ikke komplett.** Private hager er stort sett ikke tegnet inn, så villabydeler som Nordstrand har mer grønt enn OSM viser, men det er ikke grønt som er åpent for alle. Hvor nøye grøntområder, fortau og stier er tegnet inn, varierer mellom områder, avhengig av hvem som har kartlagt.
+- **Hva som er «grønt» og «park»** er et valg. Gress og skog teller med i grøntandelen, men ikke alt er like brukbart. Parkdefinisjonen følger WHO, men følsomhetstesten viser at resultatet avhenger av minstestørrelsen.
+- **Befolkningen antas jevnt fordelt** innenfor hver 250 m-rute, og avstander måles fra midten av rutedelen. For de som faktisk bor i ruta, kan avstanden avvike med opptil ca. 177 m.
+- **Gangavstanden** bygger på at nærmeste node representerer hele ruta. Noen rutedeler som ligger inntil en park, får lang gangavstand fordi nærmeste node ligger på andre siden av en barriere. Parkinnganger er alle noder innenfor 20 m fra parken, uten hensyn til gjerder og porter.
+- **Bydelsgrenser og ruter (MAUP).** Resultatene avhenger av inndelingen. Ruter som krysser grensen, fordeles etter areal, og midtpunktmetoden ga 1–4 % færre innbyggere. Grenseeffekter er dempet med 500 m buffer for grønt og gatenett, men grønt og gater rett utenfor bufferen er ikke med.
+- **To tidspunkter** (2016 og 2026) viser endring, ikke en trend, og befolkningen 2024 i bydelsfilen og rutenettet 2026 er fra ulike år.
+- **N50 er generalisert** (målestokk 1 : 50 000), så kystlinjen og dermed landarealet er omtrentlig.
+- **OSM-dataene er hentet 28.11.2026**, mens befolkningen gjelder 1.1.2026. Nye parker eller gater bygd i mellomtiden kan gi små avvik.
+- **Korrelasjon er ikke årsak.** Sammenhengen i spørsmål 3 er svak og sier ikke noe om hvorfor.
+
+## 7. Utover kravene
+
+- Gangavstand langs nettet for alle rutedeler på én gang med `networkx.multi_source_dijkstra_path_length()`, og sammenligning med luftlinje (omveisfaktor).
+- Korrigering for sjø med N50 arealdekke, og fordeling av befolkning etter landareal i ruter som krysser bydelsgrensen.
+- Følsomhetstest for parkdefinisjonen, og nettverksmål for to varianter av gatenettet.
+- Hele analysen kjørt for alle 15 bydeler med de samme funksjonene (`04_alle_bydeler.ipynb`).
+- Robust nedlasting fra OSM med lagring og nye forsøk når Overpass-serveren er overbelastet.
+
+## Kodekvalitet
+
+`funksjoner.py` og notatbøkene er sjekket med `pycodestyle` (PEP8, maks linjelengde 99 tegn, som PEP8 åpner for) og `pyflakes` uten avvik. Alle funksjoner har docstrings.
+
+## Referanser
+
+- WHO Regional Office for Europe (2016). *Urban green spaces and health: a review of evidence.* Copenhagen: WHO.
+- Boeing, G. (2017). OSMnx: New methods for acquiring, constructing, analyzing, and visualizing complex street networks. *Computers, Environment and Urban Systems*, 65, 126–139.
+- SSB: Befolkning på rutenett 250 m (via Geonorge). Kartverket: N50 Kartdata (via Geonorge). OpenStreetMap-bidragsytere (ODbL).
+
+## Bruk av KI
+
+*(Fylles ut av Jonas.)*
